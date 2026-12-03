@@ -4219,20 +4219,38 @@ public static partial class Win32Helper
             return;
         }
 
-        string arguments = selectTarget
-            ? $"/select,\"{resolvedPath}\""
-            : $"\"{resolvedPath}\"";
         using IDisposable? electronRunAsNodeScope = SuppressElectronRunAsNodeForChildLaunch();
         _ = AllowSetForegroundWindow(uint.MaxValue);
-        var result = ShellExecute(
-            IntPtr.Zero,
-            "open",
-            "explorer.exe",
-            arguments,
-            Environment.SystemDirectory,
-            SW_SHOWNORMAL);
 
-        // ShellExecute returns an error code (<= 32) when it fails.
+        // Select-in-folder goes through the shell API so it reuses an already-open Explorer window
+        // instead of spawning a new explorer.exe per call (those lingered and broke new windows).
+        // Only selectTarget selects an item; the ancestor-folder case keeps the old launch below.
+        if (selectTarget)
+        {
+            int parseHr = Shell32NativeMethods.SHParseDisplayName(resolvedPath, IntPtr.Zero, out IntPtr pidl, 0, out _);
+            if (parseHr == 0 && pidl != IntPtr.Zero)
+            {
+                int revealHr;
+                try
+                {
+                    revealHr = Shell32NativeMethods.SHOpenFolderAndSelectItems(pidl, 0, null, 0);
+                }
+                finally
+                {
+                    Marshal.FreeCoTaskMem(pidl);
+                }
+
+                if (revealHr == 0)
+                {
+                    return;
+                }
+                App.Log($"[ShowInExplorer] SHOpenFolderAndSelectItems failed for '{path}' (resolved '{resolvedPath}'), HR=0x{revealHr:X8}");
+            }
+        }
+
+        // Fallback (or the open-directory case): the previous launcher route.
+        string arguments = selectTarget ? $"/select,\"{resolvedPath}\"" : $"\"{resolvedPath}\"";
+        var result = ShellExecute(IntPtr.Zero, "open", "explorer.exe", arguments, Environment.SystemDirectory, SW_SHOWNORMAL);
         if ((long)result <= 32)
         {
             App.Log($"[ShowInExplorer] ShellExecute failed for '{path}' (resolved '{resolvedPath}'), error code={(long)result}");

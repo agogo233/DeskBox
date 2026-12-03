@@ -31,4 +31,11 @@ internal static partial class Shell32NativeMethods
         out IntPtr itemIdList,
         uint attributesIn,
         out uint attributesOut);
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = true)]
+    internal static extern int SHOpenFolderAndSelectItems(
+        IntPtr pidlFolder,
+        uint cidl,
+        IntPtr[]? apidl,
+        uint dwFlags);
 }
