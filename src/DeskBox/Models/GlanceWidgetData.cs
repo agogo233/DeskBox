@@ -134,6 +134,14 @@ public enum GlanceImageFocus
     Right
 }
 
+public enum GlanceTextColorMode
+{
+    Adaptive,
+    Light,
+    Dark,
+    FollowWidget
+}
+
 /// <summary>
 /// Versioned, portable preferences for one Glance widget. Downloaded images
 /// and their catalog deliberately live outside this document.
@@ -185,6 +193,7 @@ public sealed class GlanceWidgetData
     public bool ShowChineseFestivals { get; set; } = true;
     public GlanceImageFitMode ImageFit { get; set; } = GlanceImageFitMode.Fill;
     public GlanceImageFocus ImageFocus { get; set; } = GlanceImageFocus.Center;
+    public GlanceTextColorMode TextColorMode { get; set; } = GlanceTextColorMode.Adaptive;
     public string? TimeFontFamily { get; set; }
     public double TimeScale { get; set; } = 1;
 }

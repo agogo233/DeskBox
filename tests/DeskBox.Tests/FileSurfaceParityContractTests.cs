@@ -432,11 +432,11 @@ public sealed class FileSurfaceParityContractTests
             externalFeedback,
             StringComparison.Ordinal);
         Assert.Contains(
-            "SuppressExternalDragOperationBadge(e);",
+            "SuppressExternalDragOperationBadge(e, HasActiveHostShellDragWindow());",
             externalFeedback,
             StringComparison.Ordinal);
         Assert.Contains(
-            "private static void SuppressExternalDragOperationBadge(DragEventArgs e)",
+            "private static void SuppressExternalDragOperationBadge(DragEventArgs e, bool hasShellVisual)",
             surface,
             StringComparison.Ordinal);
         Assert.Contains(
@@ -448,7 +448,7 @@ public sealed class FileSurfaceParityContractTests
             surface,
             StringComparison.Ordinal);
         Assert.Contains(
-            "e.DragUIOverride.IsContentVisible = false;",
+            "e.DragUIOverride.IsContentVisible = !hasShellVisual;",
             surface,
             StringComparison.Ordinal);
         Assert.DoesNotContain("GetSurfaceDropCaption", surface, StringComparison.Ordinal);
@@ -462,7 +462,7 @@ public sealed class FileSurfaceParityContractTests
             itemVisuals,
             StringComparison.Ordinal);
         Assert.Contains(
-            "SuppressExternalDragOperationBadge(e);",
+            "SuppressExternalDragOperationBadge(e, ",
             itemVisuals,
             StringComparison.Ordinal);
         Assert.DoesNotContain(
@@ -1304,19 +1304,12 @@ public sealed class FileSurfaceParityContractTests
             root,
             "src/DeskBox/ViewModels/WidgetStackItem.AotBindableProperties.cs"));
 
-        int stackTemplatesStart = xaml.IndexOf(
-            "<DataTemplate x:Key=\"SurfaceFileStackIconTemplate\">",
-            StringComparison.Ordinal);
-        int stackTemplatesEnd = xaml.IndexOf(
-            "<controls:WidgetItemTemplateSelector",
-            stackTemplatesStart,
-            StringComparison.Ordinal);
-        Assert.True(stackTemplatesStart >= 0);
-        Assert.True(stackTemplatesEnd > stackTemplatesStart);
-
-        string stackTemplates = xaml.Substring(
-            stackTemplatesStart,
-            stackTemplatesEnd - stackTemplatesStart);
+        XNamespace xamlNs = "http://schemas.microsoft.com/winfx/2006/xaml";
+        var templates = XDocument.Parse(xaml).Descendants()
+            .Where(element => element.Name.LocalName == "DataTemplate").ToList();
+        var icon = Assert.Single(templates, element => (string?)element.Attribute(xamlNs + "Key") == "SurfaceFileStackIconTemplate");
+        var list = Assert.Single(templates, element => (string?)element.Attribute(xamlNs + "Key") == "SurfaceFileStackListTemplate");
+        string stackTemplates = icon.ToString() + list;
         string[] rootBindingPaths = Regex.Matches(
                 stackTemplates,
                 @"\{Binding\s+([A-Za-z_][A-Za-z0-9_.]*)(?<options>[^}]*)\}")

@@ -23,7 +23,7 @@ of the production ABI, capability mask, or export list.
 - Capability mask: `1023` (`STORED_RAW`,
   `EFFECTIVE_DIAGNOSTIC`, `RESOLVE_NO_UI`, `WRITE`, `RESOLVE_WITH_UI`, and
   `MUSIC_VOLUME_V1`, `EXPLORER_SHELL_LAUNCH_V1`, `QUICK_ACCESS_V1`, and
-  `RECYCLE_BIN_V1`, `PLUGIN_SIGNATURE_V1`)
+  `RECYCLE_BIN_V1`, `INPUT_HOOK_V1`)
 - Targets: `x86_64-pc-windows-msvc` and `aarch64-pc-windows-msvc`
 - Library type: `cdylib`
 - Public header: `include/deskbox_native.h`

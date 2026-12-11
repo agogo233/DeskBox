@@ -246,7 +246,10 @@ public sealed partial class FileSurfaceContent
 
         string destination = Path.GetFullPath(destinationFolderPath);
         Services.DragDrop.StoreVirtualizedPathPolicy.ThrowIfWriteBlockedDestination(destination);
-        Directory.CreateDirectory(destination);
+        if (!Directory.Exists(destination))
+        {
+            throw new OrganizerService.MappedFolderUnavailableException(destination);
+        }
         var reserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         int created = 0;
         foreach (ShellClipboardHelper.ShellNamespaceClipboardItem item in items)
@@ -312,7 +315,10 @@ public sealed partial class FileSurfaceContent
 
         string destination = Path.GetFullPath(destinationFolderPath);
         Services.DragDrop.StoreVirtualizedPathPolicy.ThrowIfWriteBlockedDestination(destination);
-        Directory.CreateDirectory(destination);
+        if (!Directory.Exists(destination))
+        {
+            throw new OrganizerService.MappedFolderUnavailableException(destination);
+        }
         var reserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var created = new List<string>();
         foreach (DroppedFilePath droppedFile in droppedFiles)

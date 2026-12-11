@@ -39,6 +39,7 @@ public sealed partial class ContentWidgetWindow
     private bool _isCachingGroupFileDrop;
     private bool _isGroupFileDropTracking;
     private bool _isGroupFileManualImporting;
+    private IntPtr _lastFilteredContentBridgeHwnd;
     private bool _isXamlRoutedDragActive;
     private long _inboundGestureEpoch;
     private long _lastXamlClaimedGestureEpoch = -1;
@@ -105,23 +106,34 @@ public sealed partial class ContentWidgetWindow
 
         PruneDestroyedNativeFileDropTargets();
         IReadOnlyList<IntPtr> windows = GetNativeFileDropWindowHandles();
+        IntPtr liveChildBridge = IntPtr.Zero;
         foreach (IntPtr childWindow in windows)
         {
-            if (childWindow != HWnd)
+            if (childWindow != HWnd && Win32Helper.IsWindow(childWindow))
             {
+                liveChildBridge = childWindow;
                 Win32Helper.AllowShellDragDropMessageFilterOnly(childWindow);
             }
         }
+
+        _lastFilteredContentBridgeHwnd = liveChildBridge;
 
         if (NativeDropHostBridge.ShouldSkipOleDropTargetForUipiFallback())
         {
             return;
         }
 
+        bool registerChildBridge = NativeDropHostBridge
+            .ShouldRegisterChildBridgeDropTarget();
         bool replaceExistingChildBridge = Services.DragDrop.OutboundDragRoutePolicy
             .ShouldUseWin10NativeShellForProcess();
         foreach (IntPtr targetWindow in windows)
         {
+            if (targetWindow != HWnd && !registerChildBridge)
+            {
+                continue;
+            }
+
             bool replaceExisting = replaceExistingChildBridge && targetWindow != HWnd;
             if (_nativeFileDropTargets.TryGetValue(
                     targetWindow,
@@ -157,6 +169,8 @@ public sealed partial class ContentWidgetWindow
                 target.UndisplayableDropBlocked += NativeFileDropTarget_UndisplayableDropBlocked;
                 target.ZeroResultDropBlocked += NativeFileDropTarget_ZeroResultDropBlocked;
                 target.ImportBusyDropBlocked += NativeFileDropTarget_ImportBusyDropBlocked;
+                target.TextDropProbe = CanAcceptNativeTextDropAtPoint;
+                target.TextDropEvent += NativeFileDropTarget_TextDropEvent;
                 target.DropIntentEvent += NativeFileDropTarget_DropIntentEvent;
                 target.DropEvent += NativeFileDropTarget_DropEvent;
                 target.ReplaceExistingRegistration = replaceExisting;
@@ -221,9 +235,11 @@ public sealed partial class ContentWidgetWindow
 
     private bool HasRegisteredContentBridgeDropTarget()
     {
-        if (NativeDropHostBridge.ShouldSkipOleDropTargetForUipiFallback())
+        if (NativeDropHostBridge.ShouldSkipOleDropTargetForUipiFallback() ||
+            !NativeDropHostBridge.ShouldRegisterChildBridgeDropTarget())
         {
-            return true;
+            return _lastFilteredContentBridgeHwnd != IntPtr.Zero &&
+                   Win32Helper.IsWindow(_lastFilteredContentBridgeHwnd);
         }
 
         foreach ((IntPtr window, NativeDropTarget target) in
@@ -539,10 +555,12 @@ public sealed partial class ContentWidgetWindow
             UIElement.DropEvent,
             _groupFileDropDropHandler,
             handledEventsToo: true);
+        Win10ExternalDragVisualController.Attach(RootGrid);
     }
 
     private void RemoveGroupFileDropFallbackHandlers()
     {
+        Win10ExternalDragVisualController.Detach(RootGrid);
         StopGroupFileDropTracking(disposeCachedBatch: true);
         if (_groupFileDropDragEnterHandler is null)
         {
@@ -596,7 +614,10 @@ public sealed partial class ContentWidgetWindow
         // the same group does not cancel a valid drop target.
         DispatcherQueue.TryEnqueue(() =>
         {
-            if (IsClosing || IsPointerOverContentWindow())
+            if (IsClosing ||
+                (IsPointerOverContentWindow() &&
+                 (Win32Helper.IsAnyMouseButtonDown() ||
+                  ActiveDeskBoxDragRegistry.HasActivePointerDragSession)))
             {
                 return;
             }
@@ -748,6 +769,8 @@ public sealed partial class ContentWidgetWindow
             target.HasMappedFolderProbe = null;
             target.TargetKindProbe = null;
             target.ImportBusyProbe = null;
+            target.TextDropProbe = null;
+            target.TextDropEvent -= NativeFileDropTarget_TextDropEvent;
             target.DropIntentEvent -= NativeFileDropTarget_DropIntentEvent;
             target.DropEvent -= NativeFileDropTarget_DropEvent;
             target.Dispose();
@@ -894,11 +917,14 @@ public sealed partial class ContentWidgetWindow
         int screenY,
         bool hasFileData)
     {
-        if (hasFileData)
+        bool hasTextData = _nativeFileDropTargets.Values.Any(static target => target.HasTextData);
+        if (hasFileData || hasTextData)
         {
             RunOnUi(() =>
             {
-                if (!IsClosing && (IsWidgetCollapsed || IsCompactTransitionActive))
+                if (!IsClosing &&
+                    (IsWidgetCollapsed || IsCompactTransitionActive) &&
+                    (hasFileData || CurrentContentAcceptsNativeTextDrop(isUrl: true, screenX, screenY)))
                 {
                     NotifyCompactDragEnteredFromHost();
                 }
@@ -1125,6 +1151,8 @@ public sealed partial class ContentWidgetWindow
 
         if (CurrentContent is CustomWidgetContentAdapter customBin)
         {
+            _nativeFileDropItemTarget = null;
+            _nativeFileDropLaunchTarget = null;
             _nativeCustomRecycleBinHovered = customBin.HasRecycleBinDropTarget &&
                 customBin.UpdateNativeRecycleBinDragHover(screenX, screenY, HWnd, canAcceptRecyclePayload: true);
             return;
@@ -1132,6 +1160,9 @@ public sealed partial class ContentWidgetWindow
 
         if (CurrentContent is not FileWidgetContentAdapter)
         {
+            _nativeFileDropItemTarget = null;
+            _nativeFileDropLaunchTarget = null;
+            _nativeCustomRecycleBinHovered = false;
             return;
         }
 
@@ -1249,7 +1280,8 @@ public sealed partial class ContentWidgetWindow
             // File-bearing drags freeze the group tab strip wherever they are
             // in the window: entering the strip already frozen skips the
             // one-frame widen TabView reserves on its DragEnter.
-            WidgetShellControl.SetGroupTabFileDragActive(hasFileData);
+            bool hasTextData = _nativeFileDropTargets.Values.Any(static target => target.HasTextData);
+            WidgetShellControl.SetGroupTabFileDragActive(hasFileData || hasTextData);
             if (CurrentContent is CustomWidgetContentAdapter customHover)
             {
                 _nativeCustomRecycleBinHovered = hasFileData &&
@@ -1265,7 +1297,7 @@ public sealed partial class ContentWidgetWindow
                 _nativeCustomRecycleBinHovered = false;
             }
 
-            if (!hasFileData)
+            if (!hasFileData && !hasTextData)
             {
                 WidgetShellControl.CancelGroupTabDragHover();
                 return;
@@ -2593,7 +2625,7 @@ public sealed partial class ContentWidgetWindow
         }
     }
 
-    private async Task ImportNativeFileDropAsync(
+    private async Task<bool> ImportNativeFileDropAsync(
         IReadOnlyList<string> paths,
         bool containsTemporaryFiles,
         bool? copyWhenMapped,
@@ -2607,11 +2639,12 @@ public sealed partial class ContentWidgetWindow
         int materializationSkippedCount = 0,
         ActiveDeskBoxDragRegistry.MatchedDragEntry? capturedSelfDrag = null)
     {
+        bool accepted = false;
         try
         {
             if (IsClosing)
             {
-                return;
+                return false;
             }
 
             string? dragSourceWidgetId = capturedSelfDrag?.WidgetId;
@@ -2629,7 +2662,7 @@ public sealed partial class ContentWidgetWindow
             string? activeBeforeSwitch = CurrentContent?.WidgetId;
             if (!await TryEnsureGroupTabDropTargetAsync(screenX, screenY))
             {
-                return;
+                return false;
             }
 
             if (!string.Equals(activeBeforeSwitch, CurrentContent?.WidgetId, StringComparison.Ordinal))
@@ -2654,7 +2687,7 @@ public sealed partial class ContentWidgetWindow
                             FindNativeDropDataContext<WidgetItem>(
                                 screenX,
                                 screenY));
-                    await file.ImportNativeDroppedFilesAsync(
+                    accepted = await file.ImportNativeDroppedFilesAsync(
                         paths,
                         containsTemporaryFiles,
                         copyWhenMapped,
@@ -2669,18 +2702,21 @@ public sealed partial class ContentWidgetWindow
                     break;
 
                 case QuickCaptureWidgetContentAdapter quickCapture:
-                    await quickCapture.ImportNativeDroppedFilesAsync(
+                    accepted = await quickCapture.ImportNativeDroppedFilesAsync(
                         CreateNativeDroppedFilePaths(
                             paths,
                             containsTemporaryFiles,
                             itemOrigins),
                         FindNativeDropDataContext<QuickCaptureItemViewModel>(
                             screenX,
-                            screenY));
+                            screenY),
+                        screenX,
+                        screenY,
+                        HWnd);
                     break;
 
                 case TodoWidgetContentAdapter todo:
-                    await todo.ImportNativeDroppedFilesAsync(
+                    accepted = await todo.ImportNativeDroppedFilesAsync(
                         CreateNativeDroppedFilePaths(
                             paths,
                             containsTemporaryFiles,
@@ -2696,7 +2732,7 @@ public sealed partial class ContentWidgetWindow
                         break;
                     }
 
-                    await clipboard.ImportNativeDroppedFilesAsync(
+                    accepted = await clipboard.ImportNativeDroppedFilesAsync(
                         CreateNativeDroppedFilePaths(
                             paths,
                             containsTemporaryFiles,
@@ -2716,7 +2752,7 @@ public sealed partial class ContentWidgetWindow
                              itemOrigins.All(static kind => kind == DroppedItemOriginKind.RealFileSystemPath));
                         if (allRealPaths)
                         {
-                            await custom.HandleNativeRecycleBinDropAsync(paths, screenX, screenY, HWnd);
+                            accepted = await custom.HandleNativeRecycleBinDropAsync(paths, screenX, screenY, HWnd) > 0;
                         }
                         else
                         {
@@ -2731,9 +2767,12 @@ public sealed partial class ContentWidgetWindow
                         bool customForceCopy = containsTemporaryFiles ||
                             (itemOrigins is { Count: > 0 } &&
                              itemOrigins.Any(static kind => kind != DroppedItemOriginKind.RealFileSystemPath));
-                        await custom.ImportNativeDroppedFilesAsync(
+                        accepted = await custom.ImportNativeDroppedFilesAsync(
                             paths,
-                            forceCopyToPortableStore: customForceCopy);
+                            forceCopyToPortableStore: customForceCopy,
+                            screenX: screenX,
+                            screenY: screenY,
+                            hostHwnd: HWnd);
                     }
                     break;
 
@@ -2746,6 +2785,7 @@ public sealed partial class ContentWidgetWindow
             }
 
             if (!isSameWidgetInternalDrop &&
+                accepted &&
                 !IsClosing &&
                 Visible &&
                 !IsCompactBoundsStateActive &&
@@ -2753,6 +2793,8 @@ public sealed partial class ContentWidgetWindow
             {
                 ActivateForKeyboardInput("external-native-drop", expectTextInput: false);
             }
+
+            return accepted;
         }
         finally
         {
@@ -2775,7 +2817,11 @@ public sealed partial class ContentWidgetWindow
         (CurrentContent is CustomWidgetContentAdapter custom &&
          (custom.ViewModel.AcceptsFileDrops || custom.HasRecycleBinDropTarget));
 
-    internal async Task<bool> TryEnsureGroupTabDropTargetAsync(int? screenX, int? screenY)
+    internal async Task<bool> TryEnsureGroupTabDropTargetAsync(
+        int? screenX,
+        int? screenY,
+        bool forTextDrop = false,
+        bool isUrl = false)
     {
         if (screenX is { } sx &&
             screenY is { } sy &&
@@ -2820,7 +2866,9 @@ public sealed partial class ContentWidgetWindow
             }
         }
 
-        return CurrentContentAcceptsFileDrops();
+        return forTextDrop
+            ? CurrentContentAcceptsNativeTextDrop(isUrl, screenX, screenY)
+            : CurrentContentAcceptsFileDrops();
     }
 
     internal static uint ToNativeAllowedEffects(DataPackageOperation operations)

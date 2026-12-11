@@ -13,7 +13,7 @@ public sealed class JsonSerializationBaselineContractTests : IDisposable
         Guid.NewGuid().ToString("N"));
 
     [Fact]
-    public void ProductionInventory_IsFrozenAtFortyFilesAndNinetySevenCalls()
+    public void ProductionInventory_IsFrozenAtFiftyFilesAndOneHundredFiftyEightCalls()
     {
         var expected = new Dictionary<string, int>(StringComparer.Ordinal)
         {
@@ -23,7 +23,7 @@ public sealed class JsonSerializationBaselineContractTests : IDisposable
             ["src/DeskBox/Services/AppUpdateService.cs"] = 3,
             ["src/DeskBox/Services/CitySearchService.cs"] = 1,
             ["src/DeskBox/Services/ClipboardStore.cs"] = 2,
-            ["src/DeskBox/Services/CustomWidgets/CustomWidgetDataStore.cs"] = 4,
+            ["src/DeskBox/Services/CustomWidgets/CustomWidgetDataStore.cs"] = 3,
             ["src/DeskBox/Services/CustomWidgets/CustomWidgetNetworkSourceEngine.cs"] = 2,
             ["src/DeskBox/Services/CustomWidgets/CustomWidgetRemoteCatalogService.cs"] = 5,
             ["src/DeskBox/Services/Ai/CustomWidgetRemotePromptService.cs"] = 4,
@@ -32,6 +32,7 @@ public sealed class JsonSerializationBaselineContractTests : IDisposable
             ["src/DeskBox/Services/DeskBoxDiagnosticsBundleService.cs"] = 1,
             ["src/DeskBox/Services/DesktopAutoOrganizationSuppressionRegistry.cs"] = 2,
             ["src/DeskBox/Services/DesktopOrganization/DesktopIconPositionLedgerStore.cs"] = 2,
+            ["src/DeskBox/Services/DesktopOrganization/DesktopShortcutAutoUpdateService.cs"] = 4,
             ["src/DeskBox/Services/DesktopOrganizationHistoryStore.cs"] = 2,
             ["src/DeskBox/Services/DesktopOrganizationRecoveryStore.cs"] = 2,
             ["src/DeskBox/Services/FeedbackService.cs"] = 6,
@@ -59,8 +60,12 @@ public sealed class JsonSerializationBaselineContractTests : IDisposable
             ["src/DeskBox/Services/SettingsIpcServer.cs"] = 2,
             ["src/DeskBox/Services/SettingsMigrationService.cs"] = 2,
             ["src/DeskBox/Services/SettingsService.cs"] = 10,
+            ["src/DeskBox/Services/ShellIntegration/ShellContextMenuCommandServer.cs"] = 1,
+            ["src/DeskBox/Services/ShellIntegration/ShellContextMenuStateWriter.cs"] = 1,
             // Startup session ledger: read-previous + write-current breadcrumb.
             ["src/DeskBox/Services/StartupSessionLedger.cs"] = 2,
+            // Bootstrap pointer store for custom AppData data-root relocation.
+            ["src/DeskBox/Services/Storage/AppDataRootBootstrapStore.cs"] = 3,
             // Crash event report serialization for the support package.
             ["src/DeskBox/Services/WindowsCrashEventCollector.cs"] = 1,
             ["src/DeskBox/Services/SyncOutboxStore.cs"] = 2,
@@ -93,12 +98,10 @@ public sealed class JsonSerializationBaselineContractTests : IDisposable
             Assert.Equal(expectedCount, actual[path]);
         }
 
-        // 46 entries = upstream 1.6.0 set (43) plus the local-only stores
-        // (MusicSettingsStore, MaterialDegradationAdvisoryStore and one more
-        // local file). Re-baseline against the CI-observed actuals if this
-        // drifts after the merge.
-        Assert.Equal(46, actual.Count);
-        Assert.Equal(150, actual.Values.Sum());
+        // 50 entries = local fork set (46) plus four upstream 1.6.3-only stores.
+        // Re-baseline against the CI-observed actuals if this drifts after the merge.
+        Assert.Equal(50, actual.Count);
+        Assert.Equal(158, actual.Values.Sum());
 
         string[] expectedContextOwners =
         [
@@ -111,6 +114,7 @@ public sealed class JsonSerializationBaselineContractTests : IDisposable
             "src/DeskBox/Services/DeskBoxDataBackupService.cs",
             "src/DeskBox/Services/DeskBoxDiagnosticsBundleService.cs",
             "src/DeskBox/Services/DesktopOrganization/DesktopIconPositionLedgerStore.cs",
+            "src/DeskBox/Services/DesktopOrganization/DesktopShortcutAutoUpdateService.cs",
             "src/DeskBox/Services/DesktopOrganizationHistoryStore.cs",
             "src/DeskBox/Services/DesktopOrganizationRecoveryStore.cs",
             "src/DeskBox/Services/FeedbackService.cs",
@@ -129,7 +133,9 @@ public sealed class JsonSerializationBaselineContractTests : IDisposable
             "src/DeskBox/Services/SearchRecommendationLayoutService.cs",
             "src/DeskBox/Services/SettingsIpcProtocol.cs",
             "src/DeskBox/Services/SettingsService.cs",
+            "src/DeskBox/Services/ShellIntegration/ShellContextMenuJsonContext.cs",
             "src/DeskBox/Services/StartupSessionLedger.cs",
+            "src/DeskBox/Services/Storage/AppDataRootBootstrapStore.cs",
             "src/DeskBox/Services/SyncRevisionsStore.cs",
             "src/DeskBox/Services/SyncStateStore.cs",
             "src/DeskBox/Services/TodoWidgetStore.cs",
@@ -150,6 +156,7 @@ public sealed class JsonSerializationBaselineContractTests : IDisposable
             .ToArray();
 
         // Upstream 1.6.0 set (35) plus the three local-only context owners.
+
         Assert.Equal(38, actualContextOwners.Length);
         Assert.Equal(expectedContextOwners, actualContextOwners);
 
