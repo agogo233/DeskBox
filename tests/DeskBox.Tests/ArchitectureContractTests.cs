@@ -92,7 +92,6 @@ public sealed class ArchitectureContractTests
             // pressure monitor and lyrics/pointer guard partials add seven
             // Music feature files.
             ["Music"] = 32,
-            ["Music"] = 25,
             ["Glance"] = 30,
             ["Search"] = 39,
             ["QuickCapture"] = 31,
