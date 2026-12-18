@@ -47,6 +47,7 @@ public sealed class ArchitectureContractTests
         "DeskBox.Services",
         "DeskBox.Services.Audio",
         "DeskBox.Services.CustomWidgetCapabilities",
+        "DeskBox.Services.DragDrop",
         "DeskBox.Services.Lyrics",
         "DeskBox.Services.Media",
         "DeskBox.Services.Performance",
@@ -88,11 +89,13 @@ public sealed class ArchitectureContractTests
             // quick-schedule dropdowns, export workflow, overdue bar) adds
             // thirteen Todo feature files.
             ["Todo"] = 63,
+            // 1.6.3 merge: upstream glance instance migration and store
+            // reconciliation add three Glance feature files.
+            ["Glance"] = 33,
             // 1.6.3 merge: upstream music inline-volume guards, compositor
             // pressure monitor and lyrics/pointer guard partials add seven
             // Music feature files.
             ["Music"] = 32,
-            ["Glance"] = 30,
             ["Search"] = 39,
             ["QuickCapture"] = 31,
         };
@@ -142,8 +145,10 @@ public sealed class ArchitectureContractTests
         // Upstream 1.6.3: search popup file-menu partial; shares the host
         // SearchPopupWindow partial family above.
         "src/DeskBox/Views/SearchPopupWindow.FileMenu.cs",
-        // Upstream 1.6.3: result-view menu partial, same SearchPopupWindow family.
+        // Upstream 1.6.3: result-view menu and resume partials, same
+        // SearchPopupWindow family.
         "src/DeskBox/Views/SearchPopupWindow.ResultViewMenu.cs",
+        "src/DeskBox/Views/SearchPopupWindow.Resume.cs",
         // Upstream 1.6.3: music inline-volume guard activates the host window
         // base directly; rides the same stage-2 re-homing track.
         "src/DeskBox/Controls/WidgetContents/MusicWidgetContent.LyricsAndPointerGuards.cs",
@@ -334,7 +339,7 @@ public sealed class ArchitectureContractTests
     [Fact]
     public void GrandfatheredHostViewNamespaceList_MustShrinkToZeroByStageTwo()
     {
-        Assert.Equal(25, GrandfatheredHostViewNamespaceFiles.Length);
+        Assert.Equal(26, GrandfatheredHostViewNamespaceFiles.Length);
     }
 
     [Fact]
