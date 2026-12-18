@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using DeskBox.Contracts;
 using DeskBox.Core.Persistence;
 using DeskBox.Services;
 
@@ -58,8 +59,9 @@ public sealed class MaterialCapabilityAdvisorTests : IDisposable
 
         int warned = 0;
         MaterialCapabilityAdvisor.WarnIfMaterialDegraded(
-            "Mica",
-            false,
+            WidgetMaterialKinds.Mica,
+            WidgetBackgroundModeKinds.Material,
+            energySaverActive: false,
             (_, _) => warned++);
 
         Assert.Equal(0, warned);
@@ -72,8 +74,9 @@ public sealed class MaterialCapabilityAdvisorTests : IDisposable
         // platform probe, so this is deterministic on any host.
         int warned = 0;
         MaterialCapabilityAdvisor.WarnIfMaterialDegraded(
-            "Solid",
-            false,
+            WidgetMaterialKinds.Solid,
+            WidgetBackgroundModeKinds.Material,
+            energySaverActive: false,
             (_, _) => warned++);
 
         Assert.Equal(0, warned);
