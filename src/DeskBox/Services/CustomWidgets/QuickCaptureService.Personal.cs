@@ -1,7 +1,6 @@
 using System.Text.Json;
 using DeskBox.Helpers;
 using DeskBox.Models;
-using static DeskBox.Services.DeskBoxAgentBridgeServer;
 
 namespace DeskBox.Services;
 
@@ -44,8 +43,8 @@ public sealed partial class QuickCaptureService
         {
             await EnsureLoadedCoreAsync();
             token.ThrowIfCancellationRequested();
-            if (!available()) return BuildErrorJson("note.disabled");
-            if (_store.IsReadOnly) return BuildErrorJson("note.read_only");
+            if (!available()) return DeskBoxAgentBridgeServer.BuildErrorJson("note.disabled");
+            if (_store.IsReadOnly) return DeskBoxAgentBridgeServer.BuildErrorJson("note.read_only");
             var rows = _data!.Items;
             if (op == "note.search") return SearchNotes(args, rows);
             if (op is "note.merge" or "note.split") return await TransformNotesAsync(op, args, token);
@@ -54,19 +53,19 @@ public sealed partial class QuickCaptureService
             string? id = args.Read("id"), source = args.Read("externalSource", 100), external = args.Read("externalId");
             var found = rows.Where(n => !n.IsRecent).Where(n => id is not null ? n.Id == id :
                 external is not null && n.ExternalId == external && n.ExternalSource == source).Take(2).ToArray();
-            if (found.Length > 1) return BuildErrorJson("note.ambiguous_key");
+            if (found.Length > 1) return DeskBoxAgentBridgeServer.BuildErrorJson("note.ambiguous_key");
             var current = found.FirstOrDefault();
-            if (current is null && op != "note.create") return BuildErrorJson("note.not_found");
+            if (current is null && op != "note.create") return DeskBoxAgentBridgeServer.BuildErrorJson("note.not_found");
             if (current?.IsDeleted == true && op != "note.restore")
-                return op == "note.remove" ? NoteResult(current, false) : BuildErrorJson("note.deleted");
+                return op == "note.remove" ? NoteResult(current, false) : DeskBoxAgentBridgeServer.BuildErrorJson("note.deleted");
             if (args.Read("ifUpdatedAt") is { } version && version != current?.UpdatedAt.ToString("O"))
-                return BuildErrorJson("note.conflict");
+                return DeskBoxAgentBridgeServer.BuildErrorJson("note.conflict");
             if (op is "note.get" or "note.open") return NoteResult(current!, false, op == "note.get");
             if (op == "todo_note.attachment")
                 return await PersonalFiles.ReadAsync(current!.Attachments, args.Need("attachmentId"),
                     _store.AttachmentDirectory, token, current.ImagePath, _store.ImageDirectory);
 
-            if (current is not null && IsBeingEdited(current.Id)) return BuildErrorJson("note.edit_in_progress");
+            if (current is not null && IsBeingEdited(current.Id)) return DeskBoxAgentBridgeServer.BuildErrorJson("note.edit_in_progress");
             if (op == "note.remove")
             {
                 var stub = CreateTombstoneStub(current!, DateTimeOffset.UtcNow, false);
@@ -82,9 +81,9 @@ public sealed partial class QuickCaptureService
             }
             if (op == "note.restore")
             {
-                if (current is not { IsDeleted: true }) return BuildErrorJson("note.not_deleted");
+                if (current is not { IsDeleted: true }) return DeskBoxAgentBridgeServer.BuildErrorJson("note.not_deleted");
                 var previous = _assistantUndo.Find(current.Id, current.UpdatedAt);
-                if (previous is null) return BuildErrorJson("note.undo_expired");
+                if (previous is null) return DeskBoxAgentBridgeServer.BuildErrorJson("note.undo_expired");
                 var restored = Clone(previous);
                 restored.UpdatedAt = DateTimeOffset.UtcNow;
                 await PublishNoteChangesAsync(data => PlaceNote(data, current, restored, restored.IsPinned ? restored.PinnedSortOrder : restored.SortOrder), token);
@@ -127,9 +126,9 @@ public sealed partial class QuickCaptureService
                 item.Url = null;
             }
             if (string.IsNullOrWhiteSpace(item.Body) && string.IsNullOrWhiteSpace(item.Title) && item.Attachments.Count == 0)
-                return BuildErrorJson("note.empty");
-            if (!available()) return BuildErrorJson("note.disabled");
-            if (IsBeingEdited(item.Id)) return BuildErrorJson("note.edit_in_progress");
+                return DeskBoxAgentBridgeServer.BuildErrorJson("note.empty");
+            if (!available()) return DeskBoxAgentBridgeServer.BuildErrorJson("note.disabled");
+            if (IsBeingEdited(item.Id)) return DeskBoxAgentBridgeServer.BuildErrorJson("note.edit_in_progress");
             if (current is not null && (index is null ||
                     index == (current.IsPinned ? current.PinnedSortOrder : current.SortOrder)) &&
                 SameNoteFields(current, item))
@@ -264,9 +263,9 @@ public sealed partial class QuickCaptureService
         string[] ids = split ? [input.Need("id")] : input.Strings("ids", 32, 2);
         var sources = ids.Select(id => _data!.Items.FirstOrDefault(n => n.Id == id && !n.IsDeleted && !n.IsRecent)
             ?? throw PersonalInput.Invalid("note id")).ToArray();
-        if (sources.Any(row => IsBeingEdited(row.Id))) return BuildErrorJson("note.edit_in_progress");
+        if (sources.Any(row => IsBeingEdited(row.Id))) return DeskBoxAgentBridgeServer.BuildErrorJson("note.edit_in_progress");
         if (input.Read("ifUpdatedAt") is { } stamp && stamp != sources[0].UpdatedAt.ToString("O"))
-            return BuildErrorJson("note.conflict");
+            return DeskBoxAgentBridgeServer.BuildErrorJson("note.conflict");
         string separator = input.Read("separator", 1024, multiline: true, empty: true) ?? "\n\n";
         if (separator.Length == 0) throw PersonalInput.Invalid("separator");
         string[] parts = split
@@ -282,7 +281,7 @@ public sealed partial class QuickCaptureService
             string? external = key is null ? null : split ? $"{key}/{i+1}" : key;
             if (external is not null && _data!.Items.FirstOrDefault(n => n.ExternalSource == origin && n.ExternalId == external) is { } prior)
             {
-                if (prior.IsDeleted || prior.Body != parts[i]) return BuildErrorJson("note.conflict");
+                if (prior.IsDeleted || prior.Body != parts[i]) return DeskBoxAgentBridgeServer.BuildErrorJson("note.conflict");
                 output.Add(prior);
                 continue;
             }
@@ -303,7 +302,7 @@ public sealed partial class QuickCaptureService
                 data.Items.InsertRange(0, created);
                 NormalizeSortOrders(data.Items);
             }, token);
-        return BuildSuccessJson(w =>
+        return DeskBoxAgentBridgeServer.BuildSuccessJson(w =>
         {
             w.WriteBoolean("changed", created.Count > 0);
             w.WriteStartArray("ids");
@@ -326,11 +325,11 @@ public sealed partial class QuickCaptureService
             (pinned is null || n.IsPinned == pinned) && (type is null || n.Type.ToString().Equals(type,StringComparison.OrdinalIgnoreCase)) &&
             (tag is null || n.Tags.Any(t => t.Equals(tag,StringComparison.OrdinalIgnoreCase) || t.StartsWith(tag + "/",StringComparison.OrdinalIgnoreCase))) &&
             search.Matches(n.CreatedAt,n.UpdatedAt,n.Title,n.Body,n.Url,string.Join(" ", n.Tags));
-        return BuildSuccessJson(w => search.Write(w, rows.Where(Matches), (writer,n) => WriteNote(writer,n,false)));
+        return DeskBoxAgentBridgeServer.BuildSuccessJson(w => search.Write(w, rows.Where(Matches), (writer,n) => WriteNote(writer,n,false)));
     }
 
     private static string NoteResult(QuickCaptureItem item, bool changed, bool detail = false) =>
-        BuildSuccessJson(w =>
+        DeskBoxAgentBridgeServer.BuildSuccessJson(w =>
         {
             w.WriteBoolean("changed", changed);
             w.WritePropertyName("item");

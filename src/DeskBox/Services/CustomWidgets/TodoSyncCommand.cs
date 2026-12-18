@@ -46,7 +46,7 @@ internal sealed record TodoSyncCommand(
 
     internal async Task<string> ApplyAsync(TodoWidgetViewModel vm, CancellationToken token = default, Func<bool>? available = null)
     {
-        if (available?.Invoke() == false || vm.IsDisposed || !vm.IsInitialized) return BuildErrorJson("todo.unavailable");
+        if (available?.Invoke() == false || vm.IsDisposed || !vm.IsInitialized) return DeskBoxAgentBridgeServer.BuildErrorJson("todo.unavailable");
         var matches = vm.SyncItems.Where(Matches);
         if (Op == "todo.list")
         {
@@ -67,7 +67,7 @@ internal sealed record TodoSyncCommand(
                     (important is null || important == row.IsImportant) && (from is null || day >= from) && (to is null || day <= to) &&
                     (Priority is null || TodoCapabilityMutations.ResolvePriorityString(row) == Input.Read("priority"));
             }
-            return BuildSuccessJson(w =>
+            return DeskBoxAgentBridgeServer.BuildSuccessJson(w =>
             {
                 w.WriteString("widgetId", vm.WidgetId);
                 search.Write(w, matches.Where(Filter), (writer, task) => WriteItem(writer, task, false));
@@ -75,15 +75,15 @@ internal sealed record TodoSyncCommand(
         }
 
         TodoItem[] found = Id is null && ExternalId is null ? [] : matches.Take(2).ToArray();
-        if (found.Length > 1) return BuildErrorJson("todo.ambiguous_key");
+        if (found.Length > 1) return DeskBoxAgentBridgeServer.BuildErrorJson("todo.ambiguous_key");
         TodoItem? item = found.FirstOrDefault();
-        if (item is null && Op != "todo.add") return BuildErrorJson("todo.not_found");
+        if (item is null && Op != "todo.add") return DeskBoxAgentBridgeServer.BuildErrorJson("todo.not_found");
         if (item?.IsDeleted == true && Op != "todo.restore")
-            return Op == "todo.remove" ? Result(vm.WidgetId, item, false) : BuildErrorJson("todo.deleted");
+            return Op == "todo.remove" ? Result(vm.WidgetId, item, false) : DeskBoxAgentBridgeServer.BuildErrorJson("todo.deleted");
         if (IfUpdatedAt is not null && item?.UpdatedAt.ToString("O") != IfUpdatedAt)
-            return BuildErrorJson("todo.conflict: re-read updatedAt before retrying.");
+            return DeskBoxAgentBridgeServer.BuildErrorJson("todo.conflict: re-read updatedAt before retrying.");
         if (Op == "todo.get") return Result(vm.WidgetId, item!, false, detail: true);
-        if (vm.SyncReadOnly) return BuildErrorJson("todo.read_only");
+        if (vm.SyncReadOnly) return DeskBoxAgentBridgeServer.BuildErrorJson("todo.read_only");
         return await vm.ApplyPersonalTaskAsync(this, item, token, available);
     }
 
@@ -178,7 +178,7 @@ internal sealed record TodoSyncCommand(
         }
     }
 
-    internal static string Result(string widgetId, TodoItem item, bool changed, bool detail = false) => BuildSuccessJson(w =>
+    internal static string Result(string widgetId, TodoItem item, bool changed, bool detail = false) => DeskBoxAgentBridgeServer.BuildSuccessJson(w =>
     {
         w.WriteString("widgetId", widgetId);
         w.WriteBoolean("changed", changed);

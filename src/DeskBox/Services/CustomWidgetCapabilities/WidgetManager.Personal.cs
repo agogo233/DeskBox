@@ -2,7 +2,6 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using DeskBox.Models;
 using DeskBox.ViewModels;
-using static DeskBox.Services.DeskBoxAgentBridgeServer;
 
 namespace DeskBox.Services;
 
@@ -34,13 +33,13 @@ public sealed partial class WidgetManager
 
         return RunOnUiThreadAsync(async () =>
         {
-            if (!NotesEnabled) return BuildErrorJson("note.disabled");
+            if (!NotesEnabled) return DeskBoxAgentBridgeServer.BuildErrorJson("note.disabled");
             var reply = await _quickCaptureService.ExecutePersonalNoteAsync(op, input, token, () => NotesEnabled);
             if (op != "note.open") return reply;
             using var doc = JsonDocument.Parse(reply);
             if (!doc.RootElement.TryGetProperty("result", out var result)) return reply;
             token.ThrowIfCancellationRequested();
-            if (!NotesEnabled || openNote is null) return BuildErrorJson("note.window_unavailable");
+            if (!NotesEnabled || openNote is null) return DeskBoxAgentBridgeServer.BuildErrorJson("note.window_unavailable");
             openNote(result.GetProperty("item").GetProperty("id").GetString()!, input.Flag("alwaysOnTop") == true);
             return reply;
         });
@@ -48,7 +47,7 @@ public sealed partial class WidgetManager
 
     private async Task<string> LinkPersonalAsync(TodoWidgetViewModel vm, WidgetConfig list, PersonalInput input, CancellationToken token)
     {
-        if (!NotesEnabled) return BuildErrorJson("note.disabled");
+        if (!NotesEnabled) return DeskBoxAgentBridgeServer.BuildErrorJson("note.disabled");
         string action = input.Need("action");
         string? todoId = input.Read("todoId"), noteId = input.Read("noteId");
         string? source = input.Read("externalSource", 100), key = input.Read("externalId");
@@ -59,13 +58,13 @@ public sealed partial class WidgetManager
             ListAvailable(list);
         var notes = await _quickCaptureService.GetPersonalNotesSnapshotAsync(token);
         token.ThrowIfCancellationRequested();
-        if (!Valid()) return BuildErrorJson("personal.unavailable");
+        if (!Valid()) return DeskBoxAgentBridgeServer.BuildErrorJson("personal.unavailable");
         var tasks = vm.SyncItems.Where(t => !t.IsDeleted);
         if (action == "list")
         {
             if (todoId is null && noteId is null) throw PersonalInput.Invalid("noteId or todoId");
             var liveIds = notes.Select(n => n.Id).ToHashSet(StringComparer.Ordinal);
-            return BuildSuccessJson(w =>
+            return DeskBoxAgentBridgeServer.BuildSuccessJson(w =>
             {
                 w.WriteString("widgetId", vm.WidgetId);
                 w.WriteStartArray("links");
@@ -87,12 +86,12 @@ public sealed partial class WidgetManager
 
         var note = notes.FirstOrDefault(n => n.Id == noteId);
         var task = tasks.FirstOrDefault(t => t.Id == todoId);
-        if (action != "fromNote" && task is null) return BuildErrorJson("todo.not_found");
-        if (action != "fromTodo" && note is null) return BuildErrorJson("note.not_found");
+        if (action != "fromNote" && task is null) return DeskBoxAgentBridgeServer.BuildErrorJson("todo.not_found");
+        if (action != "fromTodo" && note is null) return DeskBoxAgentBridgeServer.BuildErrorJson("note.not_found");
         if (input.Read("ifUpdatedAt") is { } version &&
             version != (action == "fromNote" ? note!.UpdatedAt : task!.UpdatedAt).ToString("O"))
-            return BuildErrorJson("personal.conflict");
-        if (task is not null && vm.PersonalEditPending(task.Id)) return BuildErrorJson("todo.edit_in_progress");
+            return DeskBoxAgentBridgeServer.BuildErrorJson("personal.conflict");
+        if (task is not null && vm.PersonalEditPending(task.Id)) return DeskBoxAgentBridgeServer.BuildErrorJson("todo.edit_in_progress");
         bool created = false;
         if (action is "fromTodo" or "fromNote")
         {
@@ -106,7 +105,7 @@ public sealed partial class WidgetManager
                 {
                     var title = input.Read("text", 2048) ?? note!.Title ??
                         note.Body.Split(['\n','\r'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
-                    if (string.IsNullOrWhiteSpace(title)) return BuildErrorJson("note.needs_task_text");
+                    if (string.IsNullOrWhiteSpace(title)) return DeskBoxAgentBridgeServer.BuildErrorJson("note.needs_task_text");
                     fields["text"] = title;
                     fields["notes"] = note!.Body;
                     using var doc = JsonDocument.Parse(fields.ToJsonString());
@@ -135,15 +134,15 @@ public sealed partial class WidgetManager
                     noteId = added.GetProperty("item").GetProperty("id").GetString();
                     created = true;
                     if (task.UpdatedAt != originalVersion || !Valid())
-                        return BuildErrorJson($"personal.partial: note {noteId} created, link needs retry");
+                        return DeskBoxAgentBridgeServer.BuildErrorJson($"personal.partial: note {noteId} created, link needs retry");
                 }
                 else noteId = note.Id;
             }
         }
-        if (task is null || noteId is null || !Valid()) return BuildErrorJson("personal.unavailable");
+        if (task is null || noteId is null || !Valid()) return DeskBoxAgentBridgeServer.BuildErrorJson("personal.unavailable");
         token.ThrowIfCancellationRequested();
         bool changed = await vm.SetNoteReferenceAsync(task, noteId, action != "unlink");
-        return BuildSuccessJson(w =>
+        return DeskBoxAgentBridgeServer.BuildSuccessJson(w =>
         {
             w.WriteBoolean("created", created);
             w.WriteBoolean("changed", changed || created);
