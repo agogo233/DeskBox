@@ -62,7 +62,7 @@ public sealed class MaterialCapabilityAdvisorTests : IDisposable
             WidgetMaterialKinds.Mica,
             WidgetBackgroundModeKinds.Material,
             false,
-            (_, _) => warned++);
+            (_, _) => { warned++; return true; });
 
         Assert.Equal(0, warned);
     }
@@ -77,7 +77,7 @@ public sealed class MaterialCapabilityAdvisorTests : IDisposable
             WidgetMaterialKinds.Solid,
             WidgetBackgroundModeKinds.Material,
             false,
-            (_, _) => warned++);
+            (_, _) => { warned++; return true; });
 
         Assert.Equal(0, warned);
     }
