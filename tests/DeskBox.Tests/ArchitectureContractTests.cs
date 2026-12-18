@@ -100,7 +100,9 @@ public sealed class ArchitectureContractTests
             // connection, everything indexing and session memory add twelve
             // Search feature files.
             ["Search"] = 51,
-            ["QuickCapture"] = 31,
+            // 1.6.3 merge: upstream quick-capture drag package, material
+            // brush cache and surface reorder partials add two files.
+            ["QuickCapture"] = 33,
         };
 
     private static readonly Dictionary<string, int> FrozenAmbientWidgetManagerAccess =
