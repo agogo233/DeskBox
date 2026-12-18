@@ -83,7 +83,10 @@ public sealed class ArchitectureContractTests
             // add four Weather feature files (places flyout, widget content
             // splits, provider reconciliation).
             ["Weather"] = 23,
-            ["Todo"] = 50,
+            // 1.6.3 merge: upstream todo scheduling (natural-date recognition,
+            // quick-schedule dropdowns, export workflow, overdue bar) adds
+            // thirteen Todo feature files.
+            ["Todo"] = 63,
             ["Music"] = 25,
             ["Glance"] = 30,
             ["Search"] = 39,
@@ -132,18 +135,24 @@ public sealed class ArchitectureContractTests
         // Upstream 1.6.3: standalone search command-palette helper colocated
         // with the popup window family; same stage-2 re-homing track.
         "src/DeskBox/Views/SearchCommandPalette.cs",
+        // Upstream 1.6.3: search popup file-menu partial; shares the host
+        // SearchPopupWindow partial family above.
+        "src/DeskBox/Views/SearchPopupWindow.FileMenu.cs",
     ];
 
-    // Subdirectories of the search directories that are themselves registered
-    // search directories (their files are already enumerated and deduped).
-    // Any other subdirectory containing .cs files trips the directory-tree test.
-    private static readonly Dictionary<string, string[]> RegisteredSubdirectories =
-        new(StringComparer.Ordinal)
-        {
-            ["src/DeskBox/Views"] = ["SettingsSections", "Dialogs"],
-            // Local fork: Search/Studio/Todo controls are first-class feature
-            // control trees (search popup extras, agent studio, todo content).
-            ["src/DeskBox/Controls"] = ["WidgetContents", "Search", "Studio", "Todo"],
+        // Subdirectories of the search directories that are themselves registered
+        // search directories (their files are already enumerated and deduped).
+        // Any other subdirectory containing .cs files trips the directory-tree test.
+        private static readonly Dictionary<string, string[]> RegisteredSubdirectories =
+            new(StringComparer.Ordinal)
+            {
+                ["src/DeskBox/Views"] = ["SettingsSections", "Dialogs"],
+                // Local fork: Search/Studio/Todo controls are first-class feature
+                // control trees (search popup extras, agent studio, todo content).
+                ["src/DeskBox/Controls"] = ["WidgetContents", "Search", "Studio", "Todo"],
+                // Upstream 1.6.3: todo scheduling helpers (natural-date parser,
+                // quick-schedule vocabulary) live under their own folder.
+                ["src/DeskBox/Helpers"] = ["TodoScheduling"],
             // Plugin pipeline host-side code (B1); runtime-agnostic package
             // machinery, deliberately outside the six-feature inventory.
             // Local fork: the remaining service families live in feature
@@ -316,7 +325,7 @@ public sealed class ArchitectureContractTests
     [Fact]
     public void GrandfatheredHostViewNamespaceList_MustShrinkToZeroByStageTwo()
     {
-        Assert.Equal(22, GrandfatheredHostViewNamespaceFiles.Length);
+        Assert.Equal(23, GrandfatheredHostViewNamespaceFiles.Length);
     }
 
     [Fact]

@@ -996,13 +996,11 @@ public sealed class AotCurrentStateInvariantsTests
             // Upstream 1.6.3 reintroduced Authenticode verification as an
             // opt-in workflow_dispatch input. The evidence boundary holds as
             // long as verification stays OFF by default and the verification
-            // step only runs when the input is explicitly true.
-            Assert.Contains(
-                "verify-authenticode:\n        description:", workflow, StringComparison.Ordinal);
-            Assert.Contains(
-                "default: false\n        type: boolean", workflow, StringComparison.Ordinal);
-            Assert.Contains(
-                "inputs.verify-authenticode == true", workflow, StringComparison.Ordinal);
+            // step only runs when the input is explicitly true. Single-line
+            // needles only: the runner may check the file out with CRLF.
+            Assert.Contains("verify-authenticode:", workflow, StringComparison.Ordinal);
+            Assert.Contains("default: false", workflow, StringComparison.Ordinal);
+            Assert.Contains("inputs.verify-authenticode == true", workflow, StringComparison.Ordinal);
         }
 
         foreach (string token in new[]

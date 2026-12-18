@@ -3,7 +3,6 @@ using System.Text.Json;
 using DeskBox.Models;
 using DeskBox.Services.CustomWidgetCapabilities;
 using DeskBox.ViewModels;
-using static DeskBox.Services.DeskBoxAgentBridgeServer;
 
 namespace DeskBox.Services;
 
