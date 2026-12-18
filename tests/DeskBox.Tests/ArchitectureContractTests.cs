@@ -46,6 +46,7 @@ public sealed class ArchitectureContractTests
         "DeskBox.Platform",
         "DeskBox.Services",
         "DeskBox.Services.Audio",
+        "DeskBox.Services.CustomWidgetCapabilities",
         "DeskBox.Services.Lyrics",
         "DeskBox.Services.Media",
         "DeskBox.ViewModels",
@@ -78,7 +79,10 @@ public sealed class ArchitectureContractTests
             // desktop Search widget and split popup partials add seven Search
             // files, while the local QuickCapture surface extensions were
             // retired during the earlier merge.
-            ["Weather"] = 19,
+            // 1.6.3 merge: upstream weather places/skins/forecast partials
+            // add four Weather feature files (places flyout, widget content
+            // splits, provider reconciliation).
+            ["Weather"] = 23,
             ["Todo"] = 50,
             ["Music"] = 25,
             ["Glance"] = 30,
@@ -125,6 +129,9 @@ public sealed class ArchitectureContractTests
         "src/DeskBox/Controls/WidgetContents/QuickCaptureSurfaceContent.xaml.cs",
         "src/DeskBox/Controls/WidgetContents/SearchWidgetContent.xaml.cs",
         "src/DeskBox/Controls/Todo/TodoQuickAddBar.xaml.cs",
+        // Upstream 1.6.3: standalone search command-palette helper colocated
+        // with the popup window family; same stage-2 re-homing track.
+        "src/DeskBox/Views/SearchCommandPalette.cs",
     ];
 
     // Subdirectories of the search directories that are themselves registered
@@ -146,6 +153,7 @@ public sealed class ArchitectureContractTests
                 "Plugins",
                 "Ai",
                 "AiMonitor",
+                "Appearance",
                 "Audio",
                 "Backup",
                 "Clipboard",
@@ -153,14 +161,25 @@ public sealed class ArchitectureContractTests
                 "CustomWidgetRuntime",
                 "CustomWidgets",
                 "DesktopOrganization",
+                "Diagnostics",
                 "Distribution",
+                "Display",
                 "DragDrop",
+                "FileDisplay",
+                "Glance",
                 "Ipc",
                 "Lyrics",
                 "Media",
+                "Navigation",
+                "Performance",
                 "Search",
                 "Shell",
+                "ShellIntegration",
+                "Startup",
+                "Storage",
                 "Studio",
+                "UIAccess",
+                "Updates",
                 "WidgetGroups",
             ],
         };
@@ -297,7 +316,7 @@ public sealed class ArchitectureContractTests
     [Fact]
     public void GrandfatheredHostViewNamespaceList_MustShrinkToZeroByStageTwo()
     {
-        Assert.Equal(21, GrandfatheredHostViewNamespaceFiles.Length);
+        Assert.Equal(22, GrandfatheredHostViewNamespaceFiles.Length);
     }
 
     [Fact]

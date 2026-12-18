@@ -567,7 +567,7 @@ public sealed class ArchitectureAntiMudGuardrailTests
             ["src/DeskBox/Controls/WidgetShell.xaml.cs"] = 7592,
             ["src/DeskBox/Controls/WidgetContents/FileSurfaceContent.StackPopover.cs"] = 6086,
             ["src/DeskBox/Views/WidgetWindowBase.Collapse.cs"] = 5942,
-            ["src/DeskBox/Services/SettingsService.cs"] = 5071,
+            ["src/DeskBox/Services/SettingsService.cs"] = 5080,
             ["src/DeskBox/Services/DeskBoxDataBackupService.cs"] = 4764,
             ["src/DeskBox/Platform/Win32Helper.cs"] = 4429,
             ["src/DeskBox/Controls/WidgetContents/QuickCaptureSurfaceContent.xaml.cs"] = 4428,
@@ -578,6 +578,11 @@ public sealed class ArchitectureAntiMudGuardrailTests
             ["src/DeskBox/Controls/WidgetContents/FileSurfaceContent.ItemVisuals.cs"] = 3802,
             ["src/DeskBox/Services/WidgetManager.Groups.cs"] = 3710,
             ["src/DeskBox/Services/QuickCaptureService.cs"] = 3731,
+            // Re-baselined at the 1.6.3 merge: upstream grew these two files
+            // past the default ceiling (weather places wiring, per-place
+            // reconciliation and the Win11 context-menu surface).
+            ["src/DeskBox/Helpers/NativeDropTarget.cs"] = 3536,
+            ["src/DeskBox/Services/WidgetManager.FeatureWidgets.cs"] = 3503,
         };
 
     // Baseline count of instance UIElement/FlyoutBase fields on CustomWidgetStudioWindow

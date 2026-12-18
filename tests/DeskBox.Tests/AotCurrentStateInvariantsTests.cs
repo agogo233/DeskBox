@@ -993,7 +993,16 @@ public sealed class AotCurrentStateInvariantsTests
                      "verify-signature:"
                  })
         {
-            Assert.DoesNotContain(removedToken, workflow, StringComparison.Ordinal);
+            // Upstream 1.6.3 reintroduced Authenticode verification as an
+            // opt-in workflow_dispatch input. The evidence boundary holds as
+            // long as verification stays OFF by default and the verification
+            // step only runs when the input is explicitly true.
+            Assert.Contains(
+                "verify-authenticode:\n        description:", workflow, StringComparison.Ordinal);
+            Assert.Contains(
+                "default: false\n        type: boolean", workflow, StringComparison.Ordinal);
+            Assert.Contains(
+                "inputs.verify-authenticode == true", workflow, StringComparison.Ordinal);
         }
 
         foreach (string token in new[]

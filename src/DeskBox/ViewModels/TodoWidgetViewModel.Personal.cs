@@ -2,7 +2,6 @@ using System.Runtime.CompilerServices;
 using DeskBox.Models;
 using DeskBox.Services;
 using DeskBox.Services.CustomWidgetCapabilities;
-using static DeskBox.Services.DeskBoxAgentBridgeServer;
 
 namespace DeskBox.ViewModels;
 
@@ -20,17 +19,17 @@ public sealed partial class TodoWidgetViewModel
         token.ThrowIfCancellationRequested();
         var live = previous is null ? null : Items.FirstOrDefault(x => x.Id == previous.Id);
         if (live is not null && (live.IsEditing || live == SelectedDetailItem))
-            return BuildErrorJson("todo.edit_in_progress");
+            return DeskBoxAgentBridgeServer.BuildErrorJson("todo.edit_in_progress");
         if (live is not null && (cmd.Completed == false || cmd.Priority.HasValue) &&
             FindGeneratedOccurrence(live) is { } successor && PersonalEditPending(successor.Id))
-            return BuildErrorJson("todo.edit_in_progress");
+            return DeskBoxAgentBridgeServer.BuildErrorJson("todo.edit_in_progress");
         if (cmd.Op == "todo.restore")
         {
-            if (previous is not { IsDeleted: true }) return BuildErrorJson("todo.not_deleted");
+            if (previous is not { IsDeleted: true }) return DeskBoxAgentBridgeServer.BuildErrorJson("todo.not_deleted");
             var deleted = AssistantUndo.Find(previous.Id, previous.UpdatedAt);
-            if (deleted is null) return BuildErrorJson("todo.undo_expired");
+            if (deleted is null) return DeskBoxAgentBridgeServer.BuildErrorJson("todo.undo_expired");
             if (deleted.Any(row => !_tombstones.Any(stub => stub.Id == row.Id) || Items.Any(item => item.Id == row.Id)))
-                return BuildErrorJson("todo.conflict");
+                return DeskBoxAgentBridgeServer.BuildErrorJson("todo.conflict");
             foreach (var row in deleted.OrderBy(t => t.SortOrder))
             {
                 var restored = TodoWidgetStore.CloneItem(row);
@@ -49,10 +48,10 @@ public sealed partial class TodoWidgetViewModel
             List<TodoItem> copies = [TodoWidgetStore.CloneItem(live.Item)];
             if (FindDeferredGeneratedOccurrence(live) is { } future)
             {
-                if (future.IsEditing || future == SelectedDetailItem) return BuildErrorJson("todo.edit_in_progress");
+                if (future.IsEditing || future == SelectedDetailItem) return DeskBoxAgentBridgeServer.BuildErrorJson("todo.edit_in_progress");
                 copies.Add(TodoWidgetStore.CloneItem(future.Item));
             }
-            if (!await RemoveExternalItemAsync(live.Id, copies)) return BuildErrorJson("todo.remove_failed");
+            if (!await RemoveExternalItemAsync(live.Id, copies)) return DeskBoxAgentBridgeServer.BuildErrorJson("todo.remove_failed");
             return TodoSyncCommand.Result(WidgetId, live.Item, true);
         }
 
@@ -67,7 +66,7 @@ public sealed partial class TodoWidgetViewModel
         int? position = cmd.Input.Number("position", 0, 1_000_000);
         if (previous is { IsCompleted: true, GeneratedNextItemId: not null } && cmd.Completed != false &&
             (cmd.ChangeDue || cmd.Input.Has("recurrence") || cmd.Input.Has("weekdays") || cmd.Input.Has("intervalDays")))
-            return BuildErrorJson("todo.edit_next_occurrence");
+            return DeskBoxAgentBridgeServer.BuildErrorJson("todo.edit_next_occurrence");
 
         await using var files = new PersonalFiles(cmd.Input, _recycleAttachmentFileAsync);
         bool completionChange = cmd.Completed.HasValue && cmd.Completed != candidate.IsCompleted;
@@ -75,7 +74,7 @@ public sealed partial class TodoWidgetViewModel
         await files.ApplyAsync(candidate.Attachments, _store.AttachmentDirectory, candidate.Id, token);
         if (available?.Invoke() == false || IsDisposed || live is not null && (!Items.Contains(live) || live.IsEditing ||
             live == SelectedDetailItem || live.UpdatedAt != version))
-            return BuildErrorJson("todo.conflict");
+            return DeskBoxAgentBridgeServer.BuildErrorJson("todo.conflict");
         if (previous is not null && !completionChange &&
             (position is null || Math.Min(position.Value, Items.Count - 1) == Items.IndexOf(live!)) &&
             SameEditableFields(previous, candidate))
@@ -107,7 +106,7 @@ public sealed partial class TodoWidgetViewModel
         Items.Insert(Math.Clamp(position ?? index, 0, Items.Count), next);
         if (completionChange)
         {
-            if (!await ToggleExternalItemAsync(target.Id)) return BuildErrorJson("todo.update_failed");
+            if (!await ToggleExternalItemAsync(target.Id)) return DeskBoxAgentBridgeServer.BuildErrorJson("todo.update_failed");
         }
         else await CommitPersonalChangeAsync();
         files.Commit();

@@ -1,3 +1,5 @@
+using DeskBox.Services;
+
 namespace DeskBox.Tests;
 
 public sealed class Windows10CornerCompatibilityTests
@@ -92,7 +94,7 @@ public sealed class Windows10CornerCompatibilityTests
     [InlineData(DeskBox.Services.SettingsService.WidgetCornerPreferenceSmall, 4.0)]
     [InlineData(DeskBox.Services.SettingsService.WidgetCornerPreferenceRound, 8.0)]
     [InlineData(DeskBox.Services.SettingsService.WidgetCornerPreferenceLarge, 16.0)]
-    public void AllFourCornerTiers_MatchExactlyAcrossShellMusicAndWeatherWithCoverTintAndRichSkin(
+    public async Task AllFourCornerTiers_MatchExactlyAcrossShellMusicAndWeatherWithCoverTintAndRichSkin(
         string tier,
         double expectedRadius)
     {
@@ -125,12 +127,14 @@ public sealed class Windows10CornerCompatibilityTests
 
             // Toggling Music cover color extraction ("根据封面取色") and Weather Rich/Standard
             // skins must keep exact outer corner radius alignment across all 4 tiers.
-            settingsService.Settings.MusicUseArtworkBackdrop = false;
+            // The Music per-kind store is the authoritative source since 1.6.3,
+            // so the toggles ride the store instead of the legacy mirror field.
+            await MusicSettingsStore.Current.SaveAsync(new MusicWidgetSettings { UseArtworkBackdrop = false });
             musicVm.ApplyAppearance();
             Assert.False(musicVm.UseArtworkBackdrop);
             Assert.Equal(expectedRadius, musicVm.ArtworkBackdropCornerRadius.TopLeft);
 
-            settingsService.Settings.MusicUseArtworkBackdrop = true;
+            await MusicSettingsStore.Current.SaveAsync(new MusicWidgetSettings { UseArtworkBackdrop = true });
             musicVm.ApplyAppearance();
             Assert.True(musicVm.UseArtworkBackdrop);
             Assert.Equal(expectedRadius, musicVm.ArtworkBackdropCornerRadius.TopLeft);
@@ -147,6 +151,8 @@ public sealed class Windows10CornerCompatibilityTests
         }
         finally
         {
+            // Restore the shared per-kind Music store defaults for sibling tests.
+            try { await MusicSettingsStore.Current.SaveAsync(new MusicWidgetSettings()); } catch { }
             try { Directory.Delete(tempDir, recursive: true); } catch { }
         }
     }
