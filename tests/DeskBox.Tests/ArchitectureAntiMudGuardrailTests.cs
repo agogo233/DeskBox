@@ -142,7 +142,6 @@ public sealed class ArchitectureAntiMudGuardrailTests
         "CloudBackupSettingsPolicy.cs",
         "CompositorClockBoostCoordinator.cs",
         "ContentWidgetWindowFactory.cs",
-        "ContentWidgetWindowPool.cs",
         "ContentWindowRegistration.cs",
         "DataBackupSettingsPolicy.cs",
         "DeskBoxAttachmentHealthService.cs",

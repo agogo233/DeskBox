@@ -153,6 +153,7 @@ internal static class MaterialCapabilityAdvisor
             App.Log($"[Material] Energy saver change listener unavailable: {ex.Message}");
         }
         WindowsCompatibilityService.AdvancedEffectsEnabledChanged += () => SystemEffectsChanged?.Invoke();
+        WindowsCompatibilityService.HighContrastChanged += () => SystemEffectsChanged?.Invoke();
     }
 
     internal static bool? ReadEnergySaverActive()

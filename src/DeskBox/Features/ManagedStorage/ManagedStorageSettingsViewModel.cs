@@ -106,6 +106,7 @@ public sealed partial class ManagedStorageSettingsViewModel : ObservableObject
 
             OnPropertyChanged(nameof(IsDragOutCustomized));
             OnPropertyChanged(nameof(DragBehaviorSummaryText));
+            OnPropertyChanged(nameof(DropActionDescription));
         }
     }
 
@@ -148,6 +149,7 @@ public sealed partial class ManagedStorageSettingsViewModel : ObservableObject
 
             OnPropertyChanged(nameof(IsDragOutCustomized));
             OnPropertyChanged(nameof(DragBehaviorSummaryText));
+            OnPropertyChanged(nameof(DropActionDescription));
             if (!_isSyncingPresentation)
             {
                 _settings.SetManagedDragOutAction(value);
@@ -168,6 +170,13 @@ public sealed partial class ManagedStorageSettingsViewModel : ObservableObject
 
     public object[] AvailableDragOutBehaviorOptionItems =>
         AvailableDragInBehaviorOptionItems;
+
+    public string DropActionDescription => _localize(DropAction switch
+    {
+        ManagedDropActions.Copy => "Settings.DropAction.CopyHint",
+        ManagedDropActions.FollowWindows => "Settings.DropAction.SystemHint",
+        _ => "Settings.DropAction.MoveHint"
+    });
 
     public string DragBehaviorSummaryText
     {
@@ -344,6 +353,7 @@ public sealed partial class ManagedStorageSettingsViewModel : ObservableObject
 
         OnPropertyChanged(nameof(IsDragOutCustomized));
         OnPropertyChanged(nameof(DragBehaviorSummaryText));
+        OnPropertyChanged(nameof(DropActionDescription));
     }
 
     /// <summary>
@@ -373,6 +383,7 @@ public sealed partial class ManagedStorageSettingsViewModel : ObservableObject
         }
 
         OnPropertyChanged(nameof(DragBehaviorSummaryText));
+        OnPropertyChanged(nameof(DropActionDescription));
     }
 
     /// <summary>

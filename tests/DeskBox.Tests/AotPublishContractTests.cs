@@ -581,6 +581,7 @@ public sealed class AotPublishContractTests
         foreach ((string name, Type expectedType) in new[]
         {
             ("Enabled", typeof(bool)),
+            ("RecognizeTime", typeof(bool)),
             ("RemindersEnabled", typeof(bool)),
             ("DefaultOffsetMinutes", typeof(int))
         })

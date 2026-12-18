@@ -2048,7 +2048,7 @@ public sealed partial class QuickCaptureService
 
     private HashSet<string> GetReferencedImagePathsCore()
     {
-        return _data!.Items
+        return _data!.Items.Concat(_assistantUndo.Snapshots)
             .Concat(_data.RecentItems)
             .Where(item => item is not null &&
                            !item.IsDeleted &&
@@ -2176,6 +2176,8 @@ public sealed partial class QuickCaptureService
         return new QuickCaptureItem
         {
             Id = item.Id,
+            ExternalSource = item.ExternalSource,
+            ExternalId = item.ExternalId,
             Type = item.Type,
             Body = item.Body,
             ContentFormat = item.ContentFormat,
@@ -2216,6 +2218,8 @@ public sealed partial class QuickCaptureService
         new()
         {
             Id = item.Id,
+            ExternalSource = item.ExternalSource,
+            ExternalId = item.ExternalId,
             IsDeleted = true,
             IsRecent = isRecent,
             SortOrder = item.SortOrder,
@@ -2245,7 +2249,7 @@ public sealed partial class QuickCaptureService
         return normalizedPath.StartsWith(normalizedDirectory, StringComparison.OrdinalIgnoreCase);
     }
 
-    private void RegisterUndoAttachmentProtectionCore(QuickCaptureItem item)
+    private void RegisterUndoAttachmentProtectionCore(QuickCaptureItem item, TimeSpan? lifetime = null)
     {
         PruneExpiredUndoAttachmentProtectionCore();
         if (item.Attachments is not { Count: > 0 })
@@ -2280,7 +2284,7 @@ public sealed partial class QuickCaptureService
         {
             _undoProtectedAttachmentsByItemId[item.Id] = new UndoAttachmentLease(
                 managedPaths,
-                DateTimeOffset.UtcNow + UndoAttachmentRetentionWindow);
+                DateTimeOffset.UtcNow + (lifetime ?? UndoAttachmentRetentionWindow));
         }
     }
 

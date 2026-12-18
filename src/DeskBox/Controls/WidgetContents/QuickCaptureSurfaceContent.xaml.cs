@@ -115,6 +115,7 @@ public sealed partial class QuickCaptureSurfaceContent :
         _localizationService = localizationService;
         _settingsService = settingsService;
         ViewModel = viewModel;
+        viewModel.CaptureService.TrackEditor(this, () => !_isDisposed && (_isDetailEditing || _detailHasUnsavedChanges) ? _detailItem?.Id : null);
         WidgetConfig config = viewModel.Config;
 
         try
@@ -3147,8 +3148,8 @@ public sealed partial class QuickCaptureSurfaceContent :
 
         if (controlPressed && e.Key == Windows.System.VirtualKey.C)
         {
-            await CopySelectedQuickCaptureItemsAsync();
             e.Handled = true;
+            await RunAsync(CopySelectedQuickCaptureItemsAsync);
             return;
         }
 
@@ -3222,8 +3223,12 @@ public sealed partial class QuickCaptureSurfaceContent :
             RequestedOperation = DataPackageOperation.Copy
         };
         dataPackage.SetText(text);
-        Clipboard.SetContent(dataPackage);
-        Clipboard.Flush();
+        if (!await Platform.ClipboardAccess.TryWriteAsync(dataPackage))
+        {
+            RaiseFeedback(T("QuickCapture.CopyFailed"), WidgetFeedbackSeverity.Error, "quick-copy-selected");
+            return;
+        }
+        DeskBoxClipboardWriteScope.MarkText(text);
         RaiseFeedback(
             _localizationService.Format(
                 "QuickCapture.CopiedCount",

@@ -13,11 +13,12 @@ public sealed class JsonSerializationBaselineContractTests : IDisposable
         Guid.NewGuid().ToString("N"));
 
     [Fact]
-    public void ProductionInventory_IsFrozenAtFiftyFilesAndOneHundredFiftyEightCalls()
+    public void ProductionInventory_IsFrozenAtFiftyThreeFilesAndOneHundredSixtyTwoCalls()
     {
         var expected = new Dictionary<string, int>(StringComparer.Ordinal)
         {
             ["src/DeskBox/App.PgoSeed.cs"] = 2,
+            ["src/DeskBox/Platform/StoreProfileUpgrade.cs"] = 1,
             // 3: update-check manifest, GitHub release fallback, and the
             // display-only content-manifest fetch (release-notes window).
             ["src/DeskBox/Services/AppUpdateService.cs"] = 3,
@@ -25,7 +26,7 @@ public sealed class JsonSerializationBaselineContractTests : IDisposable
             ["src/DeskBox/Services/ClipboardStore.cs"] = 2,
             ["src/DeskBox/Services/CustomWidgets/CustomWidgetDataStore.cs"] = 3,
             ["src/DeskBox/Services/CustomWidgets/CustomWidgetNetworkSourceEngine.cs"] = 2,
-            ["src/DeskBox/Services/CustomWidgets/CustomWidgetRemoteCatalogService.cs"] = 5,
+            ["src/DeskBox/Services/CustomWidgets/CustomWidgetRemoteCatalogService.cs"] = 4,
             ["src/DeskBox/Services/Ai/CustomWidgetRemotePromptService.cs"] = 4,
             ["src/DeskBox/Services/DeskBoxAttachmentHealthService.cs"] = 1,
             ["src/DeskBox/Services/DeskBoxDataBackupService.cs"] = 20,
@@ -36,6 +37,8 @@ public sealed class JsonSerializationBaselineContractTests : IDisposable
             ["src/DeskBox/Services/DesktopOrganizationHistoryStore.cs"] = 2,
             ["src/DeskBox/Services/DesktopOrganizationRecoveryStore.cs"] = 2,
             ["src/DeskBox/Services/FeedbackService.cs"] = 6,
+            // Per-widget file tags use the generated FileTagJson context for both operations.
+            ["src/DeskBox/Services/FileDisplay/FileTagCatalog.cs"] = 2,
             ["src/DeskBox/Services/GlanceImageService.cs"] = 2,
             ["src/DeskBox/Services/GlanceWidgetStore.cs"] = 7,
             ["src/DeskBox/Services/LocalizationService.cs"] = 1,
@@ -55,6 +58,7 @@ public sealed class JsonSerializationBaselineContractTests : IDisposable
             // the client and server. The remote sink itself serializes via
             // SettingsService.SerializeCurrentSettings under the service
             // lock since batch R9, so it no longer appears here.
+            // Local window preferences and the user's saved visual theme (load and save).
             ["src/DeskBox/Services/SettingsIpcClient.cs"] = 2,
             ["src/DeskBox/Services/SettingsIpcProtocol.cs"] = 3,
             ["src/DeskBox/Services/SettingsIpcServer.cs"] = 2,
@@ -62,6 +66,8 @@ public sealed class JsonSerializationBaselineContractTests : IDisposable
             ["src/DeskBox/Services/SettingsService.cs"] = 10,
             ["src/DeskBox/Services/ShellIntegration/ShellContextMenuCommandServer.cs"] = 1,
             ["src/DeskBox/Services/ShellIntegration/ShellContextMenuStateWriter.cs"] = 1,
+            // The login attempt journal has one source-generated read/write pair.
+            ["src/DeskBox/Services/Startup/StartupAttemptLog.cs"] = 2,
             // Startup session ledger: read-previous + write-current breadcrumb.
             ["src/DeskBox/Services/StartupSessionLedger.cs"] = 2,
             // Bootstrap pointer store for custom AppData data-root relocation.
@@ -98,10 +104,10 @@ public sealed class JsonSerializationBaselineContractTests : IDisposable
             Assert.Equal(expectedCount, actual[path]);
         }
 
-        // 50 entries = local fork set (46) plus four upstream 1.6.3-only stores.
-        // Re-baseline against the CI-observed actuals if this drifts after the merge.
-        Assert.Equal(50, actual.Count);
-        Assert.Equal(158, actual.Values.Sum());
+        // 53 entries = the merged 1.6.3 tree (upstream stores plus the local
+        // fork additions). Re-baseline against the CI-observed actuals if this drifts after the merge.
+        Assert.Equal(53, actual.Count);
+        Assert.Equal(162, actual.Values.Sum());
 
         string[] expectedContextOwners =
         [
@@ -118,6 +124,7 @@ public sealed class JsonSerializationBaselineContractTests : IDisposable
             "src/DeskBox/Services/DesktopOrganizationHistoryStore.cs",
             "src/DeskBox/Services/DesktopOrganizationRecoveryStore.cs",
             "src/DeskBox/Services/FeedbackService.cs",
+            "src/DeskBox/Services/FileDisplay/FileTagCatalog.cs",
             "src/DeskBox/Services/GlanceImageService.cs",
             "src/DeskBox/Services/GlanceWidgetStore.cs",
             "src/DeskBox/Services/LocalizationService.cs",
@@ -134,6 +141,7 @@ public sealed class JsonSerializationBaselineContractTests : IDisposable
             "src/DeskBox/Services/SettingsIpcProtocol.cs",
             "src/DeskBox/Services/SettingsService.cs",
             "src/DeskBox/Services/ShellIntegration/ShellContextMenuJsonContext.cs",
+            "src/DeskBox/Services/Startup/StartupAttemptLog.cs",
             "src/DeskBox/Services/StartupSessionLedger.cs",
             "src/DeskBox/Services/Storage/AppDataRootBootstrapStore.cs",
             "src/DeskBox/Services/SyncRevisionsStore.cs",
@@ -155,10 +163,13 @@ public sealed class JsonSerializationBaselineContractTests : IDisposable
             .Order()
             .ToArray();
 
-        // Upstream 1.6.0 set (35) plus the three local-only context owners.
+        // Merged 1.6.3 context-owner set (upstream plus local-only owners).
 
-        Assert.Equal(38, actualContextOwners.Length);
+        Assert.Equal(43, actualContextOwners.Length);
         Assert.Equal(expectedContextOwners, actualContextOwners);
+        string tagSource = File.ReadAllText(TestPaths.FromRepository("src/DeskBox/Services/FileDisplay/FileTagCatalog.cs"));
+        Assert.Equal(2, Regex.Matches(tagSource, Regex.Escape("FileTagJson.Default.FileTagCatalog")).Count);
+        Assert.DoesNotContain("JsonSerializerOptions", tagSource, StringComparison.Ordinal);
 
         // External AOT smoke sources must also stay reflection-free and source-generated.
         foreach (string smokePath in Directory.EnumerateFiles(

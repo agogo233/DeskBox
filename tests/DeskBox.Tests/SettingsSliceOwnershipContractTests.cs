@@ -150,6 +150,8 @@ public sealed class SettingsSliceOwnershipContractTests
 
     private static object? NonDefaultValue(Type type)
     {
+        if (type == typeof(DeskBox.Contracts.FileIconProfile))
+            return DeskBox.Contracts.FileIconProfile.FromPreset(DeskBox.Contracts.LayoutDensityKinds.DesktopMedium);
         if (Nullable.GetUnderlyingType(type) is { IsEnum: true } enumType)
             return Enum.GetValues(enumType).Cast<object>().First();
         if (type == typeof(string))
@@ -358,7 +360,6 @@ public sealed class SettingsSliceOwnershipContractTests
         // only the ResizeSnapEnabled read of the restore-defaults
         // guide-overlay sync remains).
         ["src/DeskBox/ViewModels/SettingsViewModel.AppearanceOptions.cs"] = 1,
-        ["src/DeskBox/ViewModels/SettingsViewModel.CapsuleOptions.cs"] = 20,
         ["src/DeskBox/ViewModels/SettingsViewModel.DesktopOrganization.cs"] = 1,
         ["src/DeskBox/ViewModels/SettingsViewModel.FileStackOptions.cs"] = 1,
         // Batch 37 moved the group-navigation default writes (wheel switch,
@@ -374,9 +375,6 @@ public sealed class SettingsSliceOwnershipContractTests
         ["src/DeskBox/ViewModels/TodoWidgetViewModel.DetailAndAttachments.cs"] = 1,
         ["src/DeskBox/ViewModels/TodoWidgetViewModel.FilteringAndAppearance.cs"] = 21,
         ["src/DeskBox/ViewModels/TodoWidgetViewModel.cs"] = 12,
-        ["src/DeskBox/ViewModels/WeatherWidgetViewModel.DataProcessing.cs"] = 21,
-        ["src/DeskBox/ViewModels/WeatherWidgetViewModel.RefreshAndLayout.cs"] = 1,
-        ["src/DeskBox/ViewModels/WeatherWidgetViewModel.cs"] = 24,
         ["src/DeskBox/ViewModels/WidgetViewModel.ItemHydration.cs"] = 3,
         ["src/DeskBox/ViewModels/WidgetViewModel.LayoutAndSettings.cs"] = 17,
         ["src/DeskBox/ViewModels/WidgetViewModel.Operations.cs"] = 2,

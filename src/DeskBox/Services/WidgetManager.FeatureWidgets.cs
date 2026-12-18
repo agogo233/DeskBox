@@ -51,42 +51,42 @@ public sealed partial class WidgetManager
         [
             new(
                 WidgetKind.QuickCapture,
-                async reveal => await CreateOrShowQuickCaptureWidgetAsync(reveal),
+                async reveal => await CreateOrShowQuickCaptureWidgetAsync(reveal, revealPeers: false),
                 SetQuickCaptureEnabledAsync,
                 CloseLoadedQuickCaptureWidgets),
             new(
                 WidgetKind.Todo,
-                async _ => await CreateTodoWidgetAsync(),
+                async _ => await CreateTodoWidgetAsync(revealPeers: false),
                 SetTodoEnabledAsync,
                 () => HideAndCloseFeatureWidgetAsync(WidgetKind.Todo)),
             new(
                 WidgetKind.Music,
-                async _ => await CreateSingletonContentFeatureWidgetAsync(WidgetKind.Music),
+                async _ => await CreateSingletonContentFeatureWidgetAsync(WidgetKind.Music, revealPeers: false),
                 SetContentFeatureWidgetEnabledAsync,
                 () => HideAndCloseFeatureWidgetAsync(WidgetKind.Music)),
             new(
                 WidgetKind.Weather,
-                async _ => await CreateSingletonContentFeatureWidgetAsync(WidgetKind.Weather),
+                async _ => await CreateSingletonContentFeatureWidgetAsync(WidgetKind.Weather, revealPeers: false),
                 SetWeatherFeatureWidgetEnabledAsync,
                 () => HideAndCloseFeatureWidgetAsync(WidgetKind.Weather)),
             new(
                 WidgetKind.Clipboard,
-                async _ => await CreateSingletonContentFeatureWidgetAsync(WidgetKind.Clipboard),
+                async _ => await CreateSingletonContentFeatureWidgetAsync(WidgetKind.Clipboard, revealPeers: false),
                 SetClipboardFeatureWidgetEnabledAsync,
                 () => HideAndCloseFeatureWidgetAsync(WidgetKind.Clipboard)),
             new(
                 WidgetKind.Search,
-                async _ => await CreateSingletonContentFeatureWidgetAsync(WidgetKind.Search),
+                async _ => await CreateSingletonContentFeatureWidgetAsync(WidgetKind.Search, revealPeers: false),
                 SetSearchFeatureWidgetEnabledAsync,
                 () => HideAndCloseFeatureWidgetAsync(WidgetKind.Search)),
             new(
                 WidgetKind.Glance,
-                CreateOrShowGlanceWidgetsAsync,
+                reveal => CreateOrShowGlanceWidgetsAsync(reveal, revealPeers: false),
                 SetGlanceFeatureWidgetEnabledAsync,
                 () => CloseLoadedFeatureWidgetWindows(WidgetKind.Glance)),
             new(
                 WidgetKind.Custom,
-                CreateOrShowCustomWidgetsAsync,
+                reveal => CreateOrShowCustomWidgetsAsync(reveal, revealPeers: false),
                 SetCustomFeatureWidgetEnabledAsync,
                 () => CloseLoadedFeatureWidgetWindows(WidgetKind.Custom))
         ];
@@ -146,7 +146,8 @@ public sealed partial class WidgetManager
             TaskContinuationOptions.OnlyOnFaulted);
     }
 
-    public async Task<ContentWidgetWindow> CreateOrShowQuickCaptureWidgetAsync(bool reveal = true, bool focusNewInput = false)
+    public async Task<ContentWidgetWindow> CreateOrShowQuickCaptureWidgetAsync(
+        bool reveal = true, bool focusNewInput = false, bool? revealPeers = null)
     {
         SetFeatureWidgetEnabledState(WidgetKind.QuickCapture, true);
         RestoreDeletedQuickCaptureConfigs();
@@ -186,7 +187,13 @@ public sealed partial class WidgetManager
         {
             await SeedQuickCaptureGuideAsync();
         }
-        else if (WidgetGroupSettings.FindByMember(_settingsService.Settings, config.Id) is { } qcGroup)
+        if (reveal && (revealPeers ?? isNewConfig))
+        {
+            var batchWindow = await RevealCreatedOrEnabledAsync(config, reenable: !isNewConfig);
+            if (focusNewInput) batchWindow.TriggerAddAction();
+            return batchWindow;
+        }
+        if (WidgetGroupSettings.FindByMember(_settingsService.Settings, config.Id) is { } qcGroup)
         {
             if (reveal)
             {
@@ -223,7 +230,8 @@ public sealed partial class WidgetManager
         return window;
     }
 
-    public async Task<ContentWidgetWindow> CreateTodoWidgetAsync(string? name = null, bool focusNewInput = false)
+    public async Task<ContentWidgetWindow> CreateTodoWidgetAsync(
+        string? name = null, bool focusNewInput = false, bool? revealPeers = null)
     {
         SetFeatureWidgetEnabledState(WidgetKind.Todo, true);
         CustomWidgetHostSnapshotService.RegisterTodoWidgetRefresher(RefreshTodoWidgetAsync);
@@ -235,6 +243,12 @@ public sealed partial class WidgetManager
         if (existingConfig is not null)
         {
             await TryAdoptOrphanedTodoStoreAsync(existingConfig);
+            if (revealPeers == true)
+            {
+                var batchWindow = await RevealCreatedOrEnabledAsync(existingConfig, reenable: true);
+                if (focusNewInput) batchWindow.TriggerAddAction();
+                return batchWindow;
+            }
             await ShowWidgetAsync(existingConfig.Id, reveal: true, autoRestoreOnReveal: false);
             if (_contentWidgets.TryGetValue(existingConfig.Id, out var existing))
             {
@@ -272,7 +286,7 @@ public sealed partial class WidgetManager
         await TryAdoptOrphanedTodoStoreAsync(config);
         await SeedTodoGuideAsync(config);
 
-        var window = await CreateContentWidgetFromConfigAsync(config, revealAfterCreate: true);
+        var window = await PresentNewWidgetAsync(config, revealPeers ?? true);
         if (focusNewInput)
         {
             window.TriggerAddAction();
@@ -657,7 +671,8 @@ public sealed partial class WidgetManager
         return descriptor.DefaultTitle;
     }
 
-    private async Task<ContentWidgetWindow> CreateSingletonContentFeatureWidgetAsync(WidgetKind kind)
+    private async Task<ContentWidgetWindow> CreateSingletonContentFeatureWidgetAsync(
+        WidgetKind kind, bool revealPeers = true)
     {
         if (!IsContentFeatureWidgetKind(kind))
         {
@@ -670,6 +685,8 @@ public sealed partial class WidgetManager
             .FirstOrDefault(w => w.WidgetKind == kind && !IsDeleted(w.Id));
         if (existingConfig is not null)
         {
+            if (revealPeers)
+                return await RevealCreatedOrEnabledAsync(existingConfig, reenable: true);
             await ShowWidgetAsync(existingConfig.Id, reveal: true, autoRestoreOnReveal: false);
             if (_contentWidgets.TryGetValue(existingConfig.Id, out var existing))
             {
@@ -716,7 +733,7 @@ public sealed partial class WidgetManager
         _settingsService.Settings.Widgets.Add(config);
         await _settingsService.SaveAsync();
 
-        return await CreateContentWidgetFromConfigAsync(config, revealAfterCreate: true);
+        return await PresentNewWidgetAsync(config, revealPeers);
     }
 
     public IReadOnlyList<GlanceWidgetInstanceInfo> GetGlanceWidgetInstances()
@@ -747,11 +764,11 @@ public sealed partial class WidgetManager
     }
 
     public async Task<GlanceWidgetInstanceInfo> CreateGlanceWidgetAsync(
-        string? sourceWidgetId = null)
+        string? sourceWidgetId = null, bool revealPeers = true)
     {
         if (!HasUiThreadAccess())
         {
-            return await RunOnUiThreadAsync(() => CreateGlanceWidgetAsync(sourceWidgetId));
+            return await RunOnUiThreadAsync(() => CreateGlanceWidgetAsync(sourceWidgetId, revealPeers));
         }
 
         WidgetConfig? sourceConfig = string.IsNullOrWhiteSpace(sourceWidgetId)
@@ -799,7 +816,7 @@ public sealed partial class WidgetManager
 
         if (featureEnabled)
         {
-            await CreateContentWidgetFromConfigAsync(config, revealAfterCreate: true);
+            await PresentNewWidgetAsync(config, revealPeers);
         }
 
         App.Log(
@@ -836,7 +853,7 @@ public sealed partial class WidgetManager
             config.IsDisabled = false;
             config.IsVisible = true;
             await _settingsService.SaveAsync();
-            await ShowWidgetAsync(config.Id, reveal: true, autoRestoreOnReveal: false);
+            await RevealCreatedOrEnabledAsync(config, reenable: true);
         }
         else
         {
@@ -890,7 +907,7 @@ public sealed partial class WidgetManager
         }
     }
 
-    private async Task<IDesktopWidgetWindow?> CreateOrShowGlanceWidgetsAsync(bool reveal)
+    private async Task<IDesktopWidgetWindow?> CreateOrShowGlanceWidgetsAsync(bool reveal, bool revealPeers = true)
     {
         SetFeatureWidgetEnabledState(WidgetKind.Glance, true);
         List<WidgetConfig> configs = _settingsService.Settings.Widgets
@@ -898,7 +915,7 @@ public sealed partial class WidgetManager
             .ToList();
         if (configs.Count == 0)
         {
-            GlanceWidgetInstanceInfo created = await CreateGlanceWidgetAsync();
+            GlanceWidgetInstanceInfo created = await CreateGlanceWidgetAsync(revealPeers: reveal && revealPeers);
             return _contentWidgets.GetValueOrDefault(created.Id);
         }
 
@@ -920,13 +937,7 @@ public sealed partial class WidgetManager
         ApplyGlanceMasterState(activeConfigs, enabled: true);
 
         await _settingsService.SaveAsync();
-        if (reveal)
-        {
-            foreach (WidgetConfig config in activeConfigs)
-            {
-                await ShowWidgetAsync(config.Id, reveal: true, autoRestoreOnReveal: false);
-            }
-        }
+        if (reveal) await PresentEnabledInstancesAsync(activeConfigs, revealPeers);
 
         return activeConfigs
             .Select(config => _contentWidgets.GetValueOrDefault(config.Id))
@@ -959,7 +970,8 @@ public sealed partial class WidgetManager
         bool hasLocalesOverride = false,
         IReadOnlyDictionary<string, string>? initialSettings = null,
         IReadOnlyDictionary<string, string>? initialSecrets = null,
-        bool allowTrustedJsonAuthoring = false)
+        bool allowTrustedJsonAuthoring = false,
+        bool revealPeers = true)
     {
         if (!HasUiThreadAccess())
         {
@@ -971,7 +983,8 @@ public sealed partial class WidgetManager
                 hasLocalesOverride,
                 initialSettings,
                 initialSecrets,
-                allowTrustedJsonAuthoring));
+                allowTrustedJsonAuthoring,
+                revealPeers));
         }
 
         if (!GetFeatureWidgetEnabledState(WidgetKind.Custom))
@@ -1037,19 +1050,21 @@ public sealed partial class WidgetManager
             }
             else
             {
-                templateId = templateOrPackageSpec;
-                CustomWidgetTemplateBundle tplBundle = CustomWidgetTemplates.ResolveEffectiveTemplateBundle(templateId);
+                var (resolved, _) = await CustomWidgetRemoteCatalogService.Shared.ResolveInstallationAsync(
+                    templateOrPackageSpec, _localizationService.CurrentCultureName);
+                CustomWidgetTemplateBundle tplBundle = resolved ?? throw new InvalidDataException(
+                    _localizationService.Format("CustomWidget.Protocol.TemplateNotFoundFormat", templateOrPackageSpec));
+                templateId = tplBundle.Id;
                 CustomWidgetParseResult tplParsed = CustomWidgetManifestParser.Parse(tplBundle.ManifestJson);
-                if (tplParsed.Manifest is not null && !tplParsed.Diagnostics.Any(d => d.IsError))
-                {
-                    importedManifest = tplParsed.Manifest;
-                    importedManifestJson = CustomWidgetManifestMetadataStamper.StampProvenance(
-                        tplBundle.ManifestJson,
-                        origin: CustomWidgetOriginKinds.Official,
-                        isCustomized: false);
-                    importedLocales = tplBundle.Locales;
-                    importedLogicJs = tplBundle.LogicJs;
-                }
+                if (tplParsed.Manifest is null || tplParsed.Diagnostics.Any(d => d.IsError))
+                    throw new InvalidDataException(tplParsed.Diagnostics.FirstOrDefault(d => d.IsError)?.Message ?? "Invalid template.");
+                importedManifest = tplParsed.Manifest;
+                importedManifestJson = CustomWidgetManifestMetadataStamper.StampProvenance(
+                    tplBundle.ManifestJson,
+                    origin: CustomWidgetOriginKinds.Official,
+                    isCustomized: false);
+                importedLocales = tplBundle.Locales;
+                importedLogicJs = tplBundle.LogicJs;
             }
         }
 
@@ -1190,7 +1205,7 @@ public sealed partial class WidgetManager
         _settingsService.Settings.WidgetLayout.Widgets.Add(config);
         await _settingsService.SaveAsync();
 
-        await CreateContentWidgetFromConfigAsync(config, revealAfterCreate: true);
+        await PresentNewWidgetAsync(config, revealPeers);
 
         App.Log(
             $"[WidgetManager] Custom widget instance created id={config.Id} " +
@@ -1226,7 +1241,7 @@ public sealed partial class WidgetManager
             config.IsDisabled = false;
             config.IsVisible = true;
             await _settingsService.SaveAsync();
-            await ShowWidgetAsync(config.Id, reveal: true, autoRestoreOnReveal: false);
+            await RevealCreatedOrEnabledAsync(config, reenable: true);
         }
         else
         {
@@ -1559,7 +1574,7 @@ public sealed partial class WidgetManager
         }
     }
 
-    private async Task<IDesktopWidgetWindow?> CreateOrShowCustomWidgetsAsync(bool reveal)
+    private async Task<IDesktopWidgetWindow?> CreateOrShowCustomWidgetsAsync(bool reveal, bool revealPeers = true)
     {
         SetFeatureWidgetEnabledState(WidgetKind.Custom, true);
         List<WidgetConfig> configs = _settingsService.Settings.WidgetLayout.Widgets
@@ -1568,7 +1583,7 @@ public sealed partial class WidgetManager
         if (configs.Count == 0)
         {
             GlanceWidgetInstanceInfo created = await CreateCustomWidgetAsync(
-                CustomWidgetTemplates.SystemPulseTemplateId);
+                CustomWidgetTemplates.SystemPulseTemplateId, revealPeers: reveal && revealPeers);
             return _contentWidgets.GetValueOrDefault(created.Id);
         }
 
@@ -1590,13 +1605,7 @@ public sealed partial class WidgetManager
         ApplyGlanceMasterState(activeConfigs, enabled: true);
 
         await _settingsService.SaveAsync();
-        if (reveal)
-        {
-            foreach (WidgetConfig config in activeConfigs)
-            {
-                await ShowWidgetAsync(config.Id, reveal: true, autoRestoreOnReveal: false);
-            }
-        }
+        if (reveal) await PresentEnabledInstancesAsync(activeConfigs, revealPeers);
 
         return activeConfigs
             .Select(config => _contentWidgets.GetValueOrDefault(config.Id))
@@ -1624,7 +1633,7 @@ public sealed partial class WidgetManager
         if (enabled)
         {
             SetFeatureWidgetEnabledState(WidgetKind.QuickCapture, true);
-            await CreateOrShowQuickCaptureWidgetAsync(reveal);
+            await CreateOrShowQuickCaptureWidgetAsync(reveal, revealPeers: true);
             return;
         }
 
@@ -2256,6 +2265,13 @@ public sealed partial class WidgetManager
 
         return (null, null);
     }
+
+    internal Task<bool?> TryAddScheduledTodoItemAsync(
+        string widgetId, Helpers.TodoSchedule schedule, string itemId) =>
+        RunLiveTodoMutationOnUiAsync(
+            widgetId,
+            adapter => adapter.ViewModel.AddScheduledItemAsync(schedule, itemId),
+            result => result);
 
     internal Task<bool?> TryAddExternalTodoItemAsync(
         string widgetId,
@@ -3099,7 +3115,7 @@ public sealed partial class WidgetManager
             SetFeatureWidgetEnabledState(WidgetKind.Todo, true);
             if (reveal)
             {
-                await CreateTodoWidgetAsync();
+                await CreateTodoWidgetAsync(revealPeers: true);
             }
             else
             {

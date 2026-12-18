@@ -3,12 +3,29 @@ using DeskBox.Platform;
 using DeskBox.Services;
 using Microsoft.UI.Xaml;
 using Windows.ApplicationModel.DataTransfer;
+using Windows.ApplicationModel.DataTransfer.DragDrop;
 using Windows.System;
 
 namespace DeskBox.Controls.WidgetContents;
 
 public sealed partial class FileSurfaceContent
 {
+    // Drop may take seconds to materialize. Never re-sample the keyboard
+    // or silently redirect a pending transfer after folder navigation.
+    private readonly record struct SurfaceDropInput(
+        DataPackageOperation Allowed, DragDropModifiers Keys, string Destination)
+    {
+        public bool HasModifier => (Keys & (DragDropModifiers.Control |
+            DragDropModifiers.Shift | DragDropModifiers.Alt)) != 0;
+    }
+
+    private string SurfaceDestination => TransferIntentEngine.ResolveProspectiveManagedDestination(
+        ViewModel.CurrentFolderPath, ViewModel.MappedFolderPath,
+        _settingsService.Settings.FileWidget.DefaultManagedStorageRootPath);
+
+    private SurfaceDropInput CaptureSurfaceDrop(DragEventArgs e, string? destination = null) =>
+        new(e.AllowedOperations, e.Modifiers, destination ?? SurfaceDestination);
+
     private FileDropIntent ResolveSurfaceDropIntent(
         DataPackageView dataView,
         DataPackageOperation allowedOperations,
@@ -16,7 +33,8 @@ public sealed partial class FileSurfaceContent
         string? destinationFolderPath = null,
         IEnumerable<string>? sourcePathsOverride = null,
         FileDropIntent? precomputedIntent = null,
-        TimeSpan? probeBudget = null)
+        TimeSpan? probeBudget = null,
+        SurfaceDropInput? drop = null)
     {
         if (precomputedIntent is { } cachedIntent)
         {
@@ -28,11 +46,10 @@ public sealed partial class FileSurfaceContent
             DeskBoxDragData.GetFileTransferOperations(dataView, allowedOperations);
         bool noOperationMetadata =
             supported == DataPackageOperation.None;
-        string destination = destinationFolderPath ??
-            TransferIntentEngine.ResolveProspectiveManagedDestination(
-                ViewModel.CurrentFolderPath,
-                ViewModel.MappedFolderPath,
-                _settingsService.Settings.FileWidget.DefaultManagedStorageRootPath);
+        string destination = drop?.Destination ?? destinationFolderPath ?? SurfaceDestination;
+        if (drop.HasValue && !string.Equals(destination,
+                destinationFolderPath ?? SurfaceDestination, StringComparison.OrdinalIgnoreCase))
+            return FileDropIntent.None;
         string[] sourcePaths = ResolveEffectiveDropSourcePaths(dataView, sourcePathsOverride);
         bool sameVolume = sourcePaths.Length == 0 ||
             (destination.Length > 0 &&
@@ -68,8 +85,8 @@ public sealed partial class FileSurfaceContent
         return FileDropIntentPolicy.ResolveMappedTransfer(
             hasMappedFolder: !string.IsNullOrWhiteSpace(destination),
             forceCopy: forceCopy,
-            controlDown: Win32Helper.IsAsyncKeyPressed(VirtualKey.Control),
-            shiftDown: Win32Helper.IsAsyncKeyPressed(VirtualKey.Shift),
+            controlDown: drop?.Keys.HasFlag(DragDropModifiers.Control) ?? Win32Helper.IsAsyncKeyPressed(VirtualKey.Control),
+            shiftDown: drop?.Keys.HasFlag(DragDropModifiers.Shift) ?? Win32Helper.IsAsyncKeyPressed(VirtualKey.Shift),
             defaultMove: string.Equals(
                 action,
                 SettingsService.ManagedDropActionMove,
@@ -81,7 +98,7 @@ public sealed partial class FileSurfaceContent
             // drag source did not sanction for deletion.
             canMove: noOperationMetadata ||
                 supported.HasFlag(DataPackageOperation.Move),
-            altDown: Win32Helper.IsKeyPressed(VirtualKey.Menu),
+            altDown: drop?.Keys.HasFlag(DragDropModifiers.Alt) ?? Win32Helper.IsAsyncKeyPressed(VirtualKey.Menu),
             followWindows: followWindows,
             sameVolume: sameVolume,
             // The source may not advertise Link even though an extracted
