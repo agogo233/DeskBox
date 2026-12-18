@@ -61,7 +61,7 @@ public sealed class MaterialCapabilityAdvisorTests : IDisposable
         MaterialCapabilityAdvisor.WarnIfMaterialDegraded(
             WidgetMaterialKinds.Mica,
             WidgetBackgroundModeKinds.Material,
-            energySaverActive: false,
+            false,
             (_, _) => warned++);
 
         Assert.Equal(0, warned);
@@ -76,7 +76,7 @@ public sealed class MaterialCapabilityAdvisorTests : IDisposable
         MaterialCapabilityAdvisor.WarnIfMaterialDegraded(
             WidgetMaterialKinds.Solid,
             WidgetBackgroundModeKinds.Material,
-            energySaverActive: false,
+            false,
             (_, _) => warned++);
 
         Assert.Equal(0, warned);
