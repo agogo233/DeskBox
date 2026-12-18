@@ -49,6 +49,7 @@ public sealed class ArchitectureContractTests
         "DeskBox.Services.CustomWidgetCapabilities",
         "DeskBox.Services.Lyrics",
         "DeskBox.Services.Media",
+        "DeskBox.Services.Performance",
         "DeskBox.ViewModels",
     ];
 
@@ -87,6 +88,10 @@ public sealed class ArchitectureContractTests
             // quick-schedule dropdowns, export workflow, overdue bar) adds
             // thirteen Todo feature files.
             ["Todo"] = 63,
+            // 1.6.3 merge: upstream music inline-volume guards, compositor
+            // pressure monitor and lyrics/pointer guard partials add seven
+            // Music feature files.
+            ["Music"] = 32,
             ["Music"] = 25,
             ["Glance"] = 30,
             ["Search"] = 39,
@@ -138,6 +143,11 @@ public sealed class ArchitectureContractTests
         // Upstream 1.6.3: search popup file-menu partial; shares the host
         // SearchPopupWindow partial family above.
         "src/DeskBox/Views/SearchPopupWindow.FileMenu.cs",
+        // Upstream 1.6.3: result-view menu partial, same SearchPopupWindow family.
+        "src/DeskBox/Views/SearchPopupWindow.ResultViewMenu.cs",
+        // Upstream 1.6.3: music inline-volume guard activates the host window
+        // base directly; rides the same stage-2 re-homing track.
+        "src/DeskBox/Controls/WidgetContents/MusicWidgetContent.LyricsAndPointerGuards.cs",
     ];
 
         // Subdirectories of the search directories that are themselves registered
@@ -325,7 +335,7 @@ public sealed class ArchitectureContractTests
     [Fact]
     public void GrandfatheredHostViewNamespaceList_MustShrinkToZeroByStageTwo()
     {
-        Assert.Equal(23, GrandfatheredHostViewNamespaceFiles.Length);
+        Assert.Equal(25, GrandfatheredHostViewNamespaceFiles.Length);
     }
 
     [Fact]
