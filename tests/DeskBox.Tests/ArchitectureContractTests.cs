@@ -96,7 +96,10 @@ public sealed class ArchitectureContractTests
             // pressure monitor and lyrics/pointer guard partials add seven
             // Music feature files.
             ["Music"] = 32,
-            ["Search"] = 39,
+            // 1.6.3 merge: upstream search category editing, remote search
+            // connection, everything indexing and session memory add twelve
+            // Search feature files.
+            ["Search"] = 51,
             ["QuickCapture"] = 31,
         };
 
