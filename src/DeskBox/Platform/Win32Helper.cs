@@ -4169,6 +4169,22 @@ public static partial class Win32Helper
         }
     }
 
+    /// <summary>
+    /// ELECTRON_RUN_AS_NODE=1 makes any Electron-based default handler (MarkText,
+    /// VS Code, Obsidian, ...) run as a plain Node.js process and crash trying to
+    /// execute the target file as a script. Explorer doesn't carry this variable, so
+    /// double-clicking there works; a process launched from developer tooling that
+    /// sets it (e.g., an Electron-based host shell) would otherwise break opening
+    /// such files. UseShellExecute=true cannot set a custom env block, so temporarily
+    /// clear it from this process's environment and restore it on disposal, so the
+    /// child behaves like it does from Explorer. Returns null when the variable is
+    /// not set.
+    /// </summary>
+    private static IDisposable? SuppressElectronRunAsNodeForChildLaunch()
+    {
+        return DeskBox.Services.ProcessEnvironmentSyncService.AcquireChildLaunchContaminationScope();
+    }
+
     internal static string ResolveUnvirtualizedPhysicalPath(string path)
     {
         if (string.IsNullOrWhiteSpace(path))

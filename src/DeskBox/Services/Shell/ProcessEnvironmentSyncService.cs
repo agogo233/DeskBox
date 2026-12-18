@@ -19,6 +19,88 @@ internal static class ProcessEnvironmentSyncService
     internal static LaunchEnvironment Current => Cache.GetAsync().GetAwaiter().GetResult();
     internal static Task<LaunchEnvironment> GetAsync() => Cache.GetAsync();
     internal static void Apply(ProcessStartInfo start) => Current.Apply(start);
+
+    // Child-launch contamination scrub (local fork hardening): ELECTRON_RUN_AS_NODE=1
+    // or __COMPAT_LAYER leaked from a developer host would break or downgrade the
+    // launched default handler. Reference-counted so concurrent STA launches never
+    // restore a variable while a sibling launch is still in flight.
+    private static readonly string[] s_childLaunchImmediateScrubNames =
+    [
+        "ELECTRON_RUN_AS_NODE",
+        "__COMPAT_LAYER"
+    ];
+
+    private static readonly object ChildLaunchGate = new();
+    private static int s_activeChildLaunchScopes;
+    private static Dictionary<string, string>? s_savedChildLaunchVariables;
+
+    internal static IDisposable? AcquireChildLaunchContaminationScope()
+    {
+        lock (ChildLaunchGate)
+        {
+            if (s_activeChildLaunchScopes == 0)
+            {
+                Dictionary<string, string>? saved = null;
+                foreach (string name in s_childLaunchImmediateScrubNames)
+                {
+                    string? current = Environment.GetEnvironmentVariable(name);
+                    if (current is null)
+                    {
+                        continue;
+                    }
+
+                    saved ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                    saved[name] = current;
+                    Environment.SetEnvironmentVariable(name, null);
+                }
+
+                if (saved is null)
+                {
+                    return null;
+                }
+
+                s_savedChildLaunchVariables = saved;
+            }
+            else if (s_savedChildLaunchVariables is null)
+            {
+                return null;
+            }
+
+            s_activeChildLaunchScopes++;
+            return new ChildLaunchContaminationReleaseScope();
+        }
+    }
+
+    private sealed class ChildLaunchContaminationReleaseScope : IDisposable
+    {
+        private int _disposed;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            {
+                return;
+            }
+
+            lock (ChildLaunchGate)
+            {
+                if (s_activeChildLaunchScopes > 0)
+                {
+                    s_activeChildLaunchScopes--;
+                }
+
+                if (s_activeChildLaunchScopes == 0 && s_savedChildLaunchVariables is not null)
+                {
+                    foreach ((string name, string value) in s_savedChildLaunchVariables)
+                    {
+                        Environment.SetEnvironmentVariable(name, value);
+                    }
+
+                    s_savedChildLaunchVariables = null;
+                }
+            }
+        }
+    }
 }
 
 /// <summary>A single reader builds complete generations off the UI thread. Never hold
