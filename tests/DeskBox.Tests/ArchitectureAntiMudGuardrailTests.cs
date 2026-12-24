@@ -582,7 +582,9 @@ public sealed class ArchitectureAntiMudGuardrailTests
             // past the default ceiling (weather places wiring, per-place
             // reconciliation and the Win11 context-menu surface).
             ["src/DeskBox/Helpers/NativeDropTarget.cs"] = 3536,
-            ["src/DeskBox/Services/WidgetManager.FeatureWidgets.cs"] = 3503,
+            // 1.6.5 merge: upstream screen-only widget recovery and parked-widget
+            // opt-out semantics add twenty lines to this partial.
+            ["src/DeskBox/Services/WidgetManager.FeatureWidgets.cs"] = 3523,
         };
 
     // Baseline count of instance UIElement/FlyoutBase fields on CustomWidgetStudioWindow
