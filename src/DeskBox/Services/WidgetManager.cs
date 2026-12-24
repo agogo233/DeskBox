@@ -941,6 +941,7 @@ public sealed partial class WidgetManager :
         // graph under the same lock, and an ungated write lands on an
         // orphaned slice (R15-2 gated one of four write sites; these are the
         // remaining three).
+        DisplayLayoutTrace.Begin("startup", _settingsService.Settings);
         string startupTopologySignature = DisplayAreaWatcherService.CaptureCurrentSignature();
         bool activated = false;
         _settingsService.MutateGraphUnderLock(() =>
@@ -970,7 +971,9 @@ public sealed partial class WidgetManager :
             App.Log($"[WidgetManager] Skipping widget restore reason={reason} widget={FormatWidget(unsupportedConfig)}");
         }
 
+        InitializeDisplayPresence();
         var configs = enabledConfigs.Where(widget =>
+                !ScreenPresence.Hidden(_settingsService.Settings, widget) &&
                 _widgetRegistry.IsAvailableForSession(widget, _settingsService.Settings))
             .ToList();
 
@@ -1001,6 +1004,12 @@ public sealed partial class WidgetManager :
         // Arm the session flag before the restore loop so every automatic
         // re-show pass (deferred bounds reconciliation, group restore) already
         // respects the hidden session while the windows are being created.
+        if (configs.Count == 0 && _waitingForDisplay.Count > 0)
+        {
+            var settings = _settingsService.Settings;
+            hideWidgetsAtStartup = WidgetStartupRestorePolicy.GetStartupHideReason(
+                settings.WidgetShell.WidgetLayerMode == SettingsService.WidgetLayerModeQuickReveal, settings) is not null;
+        }
         _startupHiddenSessionActive = hideWidgetsAtStartup;
 
         await StartupWidgetRestoreRunner.RestoreAsync(
@@ -1017,6 +1026,7 @@ public sealed partial class WidgetManager :
             },
             (config, ex) =>
             {
+                LayoutParticipation.CreationFailed(config);
                 App.Log($"[WidgetManager] Failed to restore widget '{config.Name}' ({config.Id}): {ex}");
             });
 
@@ -1050,6 +1060,10 @@ public sealed partial class WidgetManager :
 
         PlacePendingInitialWidgets();
         EnsureManagedStorageRootWatcherStarted();
+        ApplyDisconnectCollapsePolicy(WidgetScreenCatalog.Capture().Select(d=>d.StableId).ToArray());
+        if (!hideWidgetsAtStartup &&
+            !VerifyRestingWindows(GetLoadedDesktopWindows(), _settingsService.Settings, 0))
+            RequestDisplayTopologyRestoreAction?.Invoke("startup-layout-conflict");
 
         if (configs.Count > 0 && hideWidgetsAtStartup)
         {
@@ -1502,7 +1516,7 @@ public sealed partial class WidgetManager :
             return false;
         }
 
-        if (!_widgetRegistry.IsAvailableForSession(config, _settingsService.Settings))
+        if (ScreenPresence.Hidden(_settingsService.Settings, config) || !_widgetRegistry.IsAvailableForSession(config, _settingsService.Settings))
         {
             return false;
         }
@@ -1665,6 +1679,7 @@ public sealed partial class WidgetManager :
         CancelActiveTrayAnimationsAndRestorePositions();
         if (visible)
         {
+            OnRequestedDisplayReveal();
             InteractionBreadcrumbRecorder.Record("tray-show-start");
             // An explicit show-all is a user reveal: it ends the hidden
             // startup session so later automatic passes can re-show freely.
@@ -1740,6 +1755,7 @@ public sealed partial class WidgetManager :
             return;
         }
 
+        _allHiddenByUser = true;
         InteractionBreadcrumbRecorder.Record("tray-hide-start");
         CancelAllWidgetSurfaceSwitches();
         var hideCandidates = GetLoadedDesktopWindows()
@@ -1832,19 +1848,26 @@ public sealed partial class WidgetManager :
     public async Task<bool> RestoreWidgetPositionsAsync(long generation, string reasons)
     {
         using var perfScope = PerformanceLogger.Measure("WidgetManager.RestoreWidgetPositions");
+        DisplayLayoutTrace.Begin("restore", _settingsService.Settings, generation);
         App.Log(
             $"[WidgetManager] Restoring widget positions for current display topology " +
             $"generation={generation} reasons={reasons}");
 
+        SuspendDisconnectedWindows();
         if (_sessionManager.IsInteractionActive)
         {
+            DisplayLayoutTrace.Write($"stage=deferred gen={generation} interaction=true");
             App.LogVerbose(
                 $"[WidgetManager] Deferring topology generation={generation}; widget interaction is active");
             return false;
         }
 
         bool allRestored = true;
+        string signature = DisplayAreaWatcherService.CaptureCurrentSignature();
+        if (signature.Length == 0) return false;
+        long placement = _placementGeneration;
         IReadOnlyList<IDesktopWidgetWindow> windows = GetLoadedDesktopWindows();
+        DisplayLayoutTrace.Windows("before", windows, generation);
         foreach (IDesktopWidgetWindow window in windows)
         {
             window.BeginDisplayTopologyTransition(generation);
@@ -1857,16 +1880,15 @@ public sealed partial class WidgetManager :
             {
                 activated = _topologyLayoutService.ActivateCurrentTopology(_settingsService.Settings);
             });
-            if (activated)
-            {
-                _settingsService.SaveDebounced(notifySubscribers: false);
-            }
+            _pendingDisplayLayoutSave |= activated;
+            SuspendDisconnectedWindows(refresh: false);
 
             foreach (IDesktopWidgetWindow window in windows)
             {
                 try
                 {
-                    allRestored &= window.TryRestoreBoundsForDisplayTopology();
+                    if (!ScreenPresence.Hidden(_settingsService.Settings, window.Config))
+                        allRestored &= window.TryRestoreBoundsForDisplayTopology();
                 }
                 catch (Exception ex)
                 {
@@ -1884,6 +1906,31 @@ public sealed partial class WidgetManager :
         }
 
         await Task.Yield();
+        DisplayLayoutTrace.Windows("after", windows, generation);
+        if (placement != _placementGeneration || _sessionManager.IsInteractionActive ||
+            signature != DisplayAreaWatcherService.CaptureCurrentSignature())
+        {
+            DisplayLayoutTrace.Write($"stage=superseded gen={generation} editChanged={placement != _placementGeneration}");
+            return false;
+        }
+        if (allRestored && !VerifyRestingWindows(windows, _settingsService.Settings, generation))
+        {
+            allRestored = false;
+            if (_lastWorkspaceRepair != generation)
+            {
+                _lastWorkspaceRepair = generation;
+                _settingsService.MutateGraphUnderLock(() =>
+                    _topologyLayoutService.RecalibrateCurrentTopology(_settingsService.Settings));
+            }
+        }
+        DisplayLayoutTrace.Write($"stage=restoreEnd gen={generation} success={allRestored} pendingSave={_pendingDisplayLayoutSave}");
+        if (allRestored && _pendingDisplayLayoutSave)
+        {
+            _pendingDisplayLayoutSave = false;
+            _settingsService.SaveDebounced(notifySubscribers: false);
+            ReportAdaptiveLayoutLimit();
+        }
+        if (allRestored) await FinishDisplayPresenceAsync(reasons);
         QueueIdleWidgetZOrderNormalization("display-topology-restored");
         // 289: topology/DPI churn is a known leak window for the pinned
         // group's owner-band bedding; verify it once the positions settle.
@@ -2001,6 +2048,8 @@ public sealed partial class WidgetManager :
         string? activeTopologyKey = _settingsService.Settings.WidgetLayout.ActiveWidgetTopologyKey;
         config.LastUserPlacementUtc = placedAtUtc;
         config.LastUserPlacementTopologyKey = activeTopologyKey;
+        if (mode != WidgetScreenBindingMode.Pinned)
+            ScreenPresence.Set(_settingsService.Settings, config, false);
         config.ScreenBindingMode = mode;
         config.BoundScreenId = normalizedBound;
         string? boundLabel = ResolveBoundScreenLabel(mode, normalizedBound);
@@ -2076,6 +2125,7 @@ public sealed partial class WidgetManager :
         if (persistImmediately)
         {
             await _settingsService.SaveAsync();
+            await RefreshDisplayRulesAsync();
         }
         NotifyScreenHomeChangedAction?.Invoke();
     }
@@ -2193,7 +2243,8 @@ public sealed partial class WidgetManager :
         }
 
         List<WidgetConfig> pending = _settingsService.Settings.Widgets
-            .Where(widget => widget.NeedsInitialPlacement && !IsDeleted(widget.Id))
+            .Where(widget => widget.NeedsInitialPlacement && !IsDeleted(widget.Id) &&
+                !ScreenPresence.Hidden(_settingsService.Settings,widget))
             .ToList();
         if (pending.Count == 0)
         {
@@ -2579,7 +2630,7 @@ public sealed partial class WidgetManager :
             if (!group.IsVisible ||
                 FindConfig(group.ActiveMemberId) is not { } config ||
                 IsDeleted(config.Id) ||
-                config.IsDisabled ||
+                config.IsDisabled || ScreenPresence.Hidden(_settingsService.Settings, config) ||
                 !_widgetRegistry.IsAvailableForSession(
                     config,
                     _settingsService.Settings))
@@ -2752,10 +2803,9 @@ public sealed partial class WidgetManager :
 
     private bool IsSessionCandidate(WidgetConfig widget)
     {
-        return !widget.IsDisabled &&
-               !IsDeleted(widget.Id) &&
-               WidgetGroupSettings.IsActiveMember(_settingsService.Settings, widget.Id) &&
-               _widgetRegistry.IsAvailableForSession(widget, _settingsService.Settings);
+        return !IsDeleted(widget.Id) &&
+               LayoutParticipation.Available(_settingsService.Settings, widget, _widgetRegistry) &&
+               WidgetGroupSettings.IsActiveMember(_settingsService.Settings, widget.Id);
     }
 
     private static bool CanCreateWidgetWindowOnCurrentThread()
@@ -3208,7 +3258,7 @@ public sealed partial class WidgetManager :
                 $"Widget kind '{config.WidgetKind}' does not support content window creation.");
         }
 
-        if (!_widgetRegistry.IsAvailableForSession(config, _settingsService.Settings))
+        if (ScreenPresence.Hidden(_settingsService.Settings, config) || !_widgetRegistry.IsAvailableForSession(config, _settingsService.Settings))
         {
             throw new InvalidOperationException($"Widget kind '{config.WidgetKind}' is disabled for the current session.");
         }

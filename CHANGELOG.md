@@ -1,11 +1,34 @@
 # Changelog
 
+## 1.6.5 - Unreleased
+
+### English
+
+- **Desktop layouts** — DeskBox can adapt widget positions, column widths and spacing when resolution or scaling changes. Reconnecting a monitor restores its arrangement, including widgets tied to that screen.
+- **Widget groups** — Choose the new dot stack layout to switch widgets by clicking or scrolling over the side dots. Place them inside or outside the group, on either side, and optionally hide them until you hover.
+- **Store upgrades** — A busy cache or an old backup can now wait until the next launch. Interrupted upgrades remember the original profile, and DeskBox can offer to recover damaged layout files from a verified automatic backup.
+- **Files and Quick Capture** — Fixed duplicate open requests, improved recovery of managed attachments, and preserved long filenames and files named like internal settings during upgrades.
+- **Clipboard history** — Independent recording and inclusion in automatic backups have separate controls. Fixed how older preferences are read when the clipboard widget is closed.
+- **To-do reminders** — Timed tasks due before your chosen start of day remain visible. Changing a daily repeat schedule preserves that start time.
+- **Settings and shortcuts** — Expand update notes in Settings. Fixed cases where a missed Alt release blocked the next spacebar press.
+
+### 中文
+
+- **桌面布局** — 调整分辨率或缩放比例时，格子可按工作区自适应位置、列宽和间距。重新接入显示器时，恢复该屏幕的布局和仅在该屏显示的格子。
+- **格子组** — 新增堆叠显示，点击侧边圆点或在圆点上滚动即可切换。圆点可放在左侧或右侧、格子内或格子外，也可以仅在鼠标移入时显示。
+- **商店版升级** — 缓存或历史备份被占用时可稍后再处理。升级中断后会记住原数据来源。布局文件损坏时，可选择从经过校验的自动备份恢复。
+- **文件与随记** — 修复重复打开文件的问题，改进托管附件恢复。升级时保留长文件名附件和与内部配置文件同名的附件。
+- **剪贴板历史** — 独立记录和将历史纳入自动备份可以分别设置，修复关闭剪贴板格子后旧版记录偏好的读取问题。
+- **待办提醒** — 截止时间早于自定义换日时刻的定时任务仍会及时显示。重新选择每日重复时保留换日设置。
+- **设置与快捷键** — 可在设置中展开更新说明。修复部分情况下松开 Alt 后第一次按空格没有反应的问题。
+
 ## 1.6.4 - Unreleased
 
 ### English
 
 - **Icons and thumbnails** — Fixed generic document icons on some Microsoft Store app shortcuts. Icons now appear as they load, and replacing a file at the same path no longer leaves the old thumbnail behind. File widgets and search can preview WebP images even without the Windows WebP extension. Animated WebP files show their first frame.
 - **Search** — The search window opens without waiting for recommended apps and reserves space for their icons to reduce layout shifts. Closing it no longer interrupts searches in widgets.
+- **Startup permissions** — Fixed a Windows permission check that could leave DeskBox running as administrator after sign-in. Ordinary shortcuts now use Explorer when DeskBox is elevated.
 - **Opening files** — DeskBox no longer repeats a launch when Windows may already have opened the file. Renaming a new folder inside a stack now targets the folder in the pop-up.
 - **Desktop and displays** — Improved widget stacking after Show Desktop, recovery of saved positions after rotating a display, and the first animation after a long time hidden. Acrylic backgrounds are checked again after sign-in.
 - **File widgets** — When either the personal or public desktop is temporarily unavailable, files from the other desktop stay visible. Narrow widgets give more space to names and move extra commands into the menu.
@@ -17,6 +40,7 @@
 
 - **图标与缩略图** — 修复部分 Microsoft Store 应用快捷方式显示为白纸图标的问题。图标加载好即可显示，替换同路径文件后不再沿用旧缩略图。未安装 Windows WebP 扩展时，文件格子和搜索也能显示 WebP 缩略图，动图显示首帧。
 - **搜索** — 搜索窗口打开时不再等待推荐应用加载，并提前预留图标位置，减少布局跳动。关闭搜索窗口也不会中断格子内的搜索。
+- **启动权限** — 修复部分电脑上登录后 DeskBox 未能恢复普通权限的问题。DeskBox 以管理员身份运行时，普通快捷方式由资源管理器打开，减少拖放受限的情况。
 - **打开文件** — 系统可能已经打开文件时，格子不再重复发起打开请求。在堆叠中创建文件夹后，可以直接在弹层里重命名。
 - **桌面与多屏** — 改进显示桌面后的格子层级、旋转屏幕后的位置恢复，以及长时间隐藏后首次唤出的动画。登录后会再次检查亚克力背景。
 - **文件格子** — 个人桌面或公共桌面暂时无法读取时，另一侧的文件仍可显示。窄格子会将部分操作移到更多菜单，给标题和重命名留出空间。

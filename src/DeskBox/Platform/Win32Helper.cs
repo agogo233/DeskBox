@@ -1045,6 +1045,7 @@ public static partial class Win32Helper
     public const int WM_KEYUP = 0x0101;
     public const int WM_SYSKEYDOWN = 0x0104;
     public const int WM_SYSKEYUP = 0x0105;
+    public const uint LLKHF_ALTDOWN = 0x00000020;
     public const uint LLKHF_INJECTED = 0x00000010;
     public const uint WM_QUIT = 0x0012;
     public const uint PM_NOREMOVE = 0x0000;
@@ -3723,8 +3724,8 @@ public static partial class Win32Helper
     /// <remarks>
     /// First delegates to the running Explorer desktop process so launched applications
     /// inherit the current user shell environment rather than DeskBox's potentially stale
-    /// startup environment. If Explorer is unavailable, falls back to ShellExecuteEx via
-    /// <see cref="Process.Start(ProcessStartInfo)"/> with the Shell default verb — the
+    /// startup environment. If Explorer is unavailable and local launch is safe,
+    /// falls back to ShellExecuteEx with the Shell default verb — the
     /// desktop double-click dispatch — instead of an explicit "open" verb (feedback 246).
     /// <paramref name="ownerWindow"/> is forwarded to the "Open With" fallback so any
     /// system dialog has a real parent.
@@ -3786,7 +3787,16 @@ public static partial class Win32Helper
             App.Log(
                 $"[OpenFile] Explorer-hosted launch unavailable for '{effectivePath}': " +
                 $"implementation={explorerBackend} " +
-                $"{explorerLaunchError ?? "unknown error"}. Falling back to local ShellExecuteEx.");
+                $"{explorerLaunchError ?? "unknown error"}.");
+        }
+
+        // Covers both a failed Explorer request and an open RPC circuit.
+        // An elevated fallback would silently change an ordinary click to
+        // "Run as administrator". Never replay via the local STA host.
+        if (IsolatedShellLaunch.RequiresDesktop())
+        {
+            App.Log("[OpenFile] Elevated local fallback blocked; Explorer unavailable.");
+            return false;
         }
 
         try
@@ -3900,7 +3910,7 @@ public static partial class Win32Helper
                 return outcome;
             }
 
-            App.Log($"[OpenFile] backend={backend} path='{path}'");
+            App.Log($"[OpenFile] requestedBackend={backend} path='{path}'");
             return ShellLaunchOutcome.Launched;
         }
         catch (Exception ex)
